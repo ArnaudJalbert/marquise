@@ -5,13 +5,13 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, NonCallableMagicMock, create_autospec
 
-from marquise.application.metadata import ProviderIdentity
 from marquise.application.queries.fetch_screenings_from_source import (
     FetchScreeningsFromSourceQuery,
 )
 from marquise.application.queries.find_stored_movies import FindStoredMoviesQuery
 from marquise.application.queries.link_screenings import LinkScreeningsQuery
 from marquise.application.repositories import MovieRepository
+from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.application.use_cases.create_movies import CreateMoviesCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
 from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
@@ -36,14 +36,14 @@ class Outcome:
     """What the matcher answers for one movie."""
 
     status: str
-    identity: ProviderIdentity | None = None
+    identity: MetadataRepository.ProviderIdentity | None = None
     titles: tuple[str, ...] = ()
     release_year: int | None = None
 
 
 def build_match(tmdb_id: str) -> Outcome:
     """Return a confirmed TMDB match."""
-    return Outcome("matched", ProviderIdentity("tmdb", tmdb_id))
+    return Outcome("matched", MetadataRepository.ProviderIdentity("tmdb", tmdb_id))
 
 
 def build_matcher(*outcomes: Outcome) -> AsyncMock:

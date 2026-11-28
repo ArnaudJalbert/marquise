@@ -3,7 +3,7 @@
 from typing import Protocol
 
 from marquise.application.exceptions import MetadataFailure
-from marquise.application.metadata import MetadataBatch
+from marquise.application.repositories.metadata_repository import MetadataRepository
 
 
 class TmdbMetadataError(Exception):
@@ -21,6 +21,8 @@ class TmdbMetadataSource(Protocol):
         """Retrieve one endpoint or raise a sanitized TmdbMetadataError."""
         ...
 
-    async def pages(self, path: str, params: dict[str, str]) -> MetadataBatch[dict]:
+    async def pages(
+        self, path: str, params: dict[str, str]
+    ) -> MetadataRepository.MetadataBatch[dict]:
         """Retrieve ordered rows, retaining partial results on failure."""
         ...

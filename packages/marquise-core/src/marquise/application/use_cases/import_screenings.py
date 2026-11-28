@@ -8,12 +8,12 @@ from datetime import date
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from marquise.application.metadata import MatchReason
     from marquise.application.queries.fetch_screenings_from_source import (
         FetchScreeningsFromSourceQuery,
     )
     from marquise.application.queries.find_stored_movies import FindStoredMoviesQuery
     from marquise.application.queries.link_screenings import LinkScreeningsQuery
+    from marquise.application.repositories.metadata_repository import MetadataRepository
     from marquise.application.use_cases.create_movies import CreateMoviesCommand
     from marquise.application.use_cases.create_screenings import (
         CreateScreeningsCommand,
@@ -74,7 +74,7 @@ class ImportScreeningsCommand:
         """
 
         title: str
-        reason: MatchReason
+        reason: MetadataRepository.MatchReason
 
     @dataclass(frozen=True, slots=True)
     class OutputData:
