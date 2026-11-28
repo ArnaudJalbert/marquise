@@ -16,6 +16,7 @@ from marquise.application.repositories.movie_metadata_repository import (
     MovieMetadataRepository,
 )
 from marquise.application.use_cases.movie_enrichment import (
+    EnrichmentRequest,
     EnrichmentResult,
     enrich_movie,
     not_enriched,
@@ -108,10 +109,10 @@ class EnrichMoviesUseCase:
         known_tmdb_id = await self._find_known_tmdb_id(movie_id, tmdb_id)
         if known_tmdb_id is None:
             return EnrichmentResult(movie_id, "unchanged")
-        identity = MetadataRepository.ProviderIdentity("tmdb", known_tmdb_id)
-        return await enrich_movie(
-            movie_id, identity, self._movies, self._metadata, self._clock
+        request = EnrichmentRequest(
+            movie_id, MetadataRepository.ProviderIdentity("tmdb", known_tmdb_id)
         )
+        return await enrich_movie(request, self._movies, self._metadata, self._clock)
 
     async def _find_known_tmdb_id(
         self, movie_id: str, tmdb_id: str | None

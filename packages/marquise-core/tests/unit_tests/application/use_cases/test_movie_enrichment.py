@@ -1,7 +1,7 @@
 """Deterministic enrichment policy tests with atomic in-memory persistence."""
 
 from collections.abc import Callable
-from dataclasses import dataclass, fields, replace
+from dataclasses import fields, replace
 from datetime import UTC, datetime
 from unittest.mock import Mock, create_autospec
 
@@ -13,6 +13,7 @@ from marquise.application.repositories.movie_metadata_repository import (
     MovieMetadataRepository,
 )
 from marquise.application.use_cases.movie_enrichment import (
+    EnrichmentRequest,
     EnrichmentResult,
     _select_values,
     enrich_movie,
@@ -23,15 +24,7 @@ NOW = datetime(2026, 10, 30, tzinfo=UTC)
 IDENTITY = MetadataRepository.ProviderIdentity("tmdb", "123")
 
 
-@dataclass(frozen=True, slots=True)
-class PolicyRequest:
-    """One movie and the confirmed identity to enrich it with."""
-
-    movie_id: str
-    identity: MetadataRepository.ProviderIdentity
-
-
-REQUEST = PolicyRequest("stable-movie", IDENTITY)
+REQUEST = EnrichmentRequest("stable-movie", IDENTITY)
 SOURCE = MovieMetadataRepository.Values(
     title="Source",
     original_title="Original source",
@@ -108,11 +101,9 @@ class EnrichPolicy:
     def __init__(self, movies: Mock, metadata: Mock, clock: Callable) -> None:
         self._dependencies = (movies, metadata, clock)
 
-    async def execute(self, request: PolicyRequest) -> EnrichmentResult:
+    async def execute(self, request: EnrichmentRequest) -> EnrichmentResult:
         """Apply the policy to one movie."""
-        return await enrich_movie(
-            request.movie_id, request.identity, *self._dependencies
-        )
+        return await enrich_movie(request, *self._dependencies)
 
 
 def use_case(movies: Mock, metadata: Mock) -> EnrichPolicy:
@@ -649,12 +640,7 @@ def test_only_not_enriched_results_carry_a_failure() -> None:
         EnrichmentResult("1", "enriched", ValueError("unexpected"))
 
 
-@pytest.mark.asyncio
-async def test_blank_movie_id_is_rejected_before_any_read(
-    movies: Mock, metadata: Mock
-) -> None:
-    """A blank stable movie ID never reaches persistence or the provider."""
+def test_blank_movie_id_is_rejected() -> None:
+    """A blank stable movie ID never becomes an enrichment request."""
     with pytest.raises(ValueError, match="blank"):
-        await use_case(movies, metadata).execute(replace(REQUEST, movie_id=" "))
-    movies.get.assert_not_awaited()
-    metadata.movie_details.assert_not_awaited()
+        EnrichmentRequest(" ", IDENTITY)

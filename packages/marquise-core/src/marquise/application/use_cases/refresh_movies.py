@@ -16,7 +16,10 @@ from marquise.application.repositories.metadata_repository import MetadataReposi
 from marquise.application.repositories.movie_metadata_repository import (
     MovieMetadataRepository,
 )
-from marquise.application.use_cases.movie_enrichment import enrich_movie
+from marquise.application.use_cases.movie_enrichment import (
+    EnrichmentRequest,
+    enrich_movie,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -94,8 +97,10 @@ class RefreshMoviesUseCase:
                 continue
             try:
                 enrichment = await enrich_movie(
-                    snapshot.movie_id,
-                    MetadataRepository.ProviderIdentity("tmdb", snapshot.tmdb_id),
+                    EnrichmentRequest(
+                        snapshot.movie_id,
+                        MetadataRepository.ProviderIdentity("tmdb", snapshot.tmdb_id),
+                    ),
                     self._movies,
                     self._metadata,
                     self._clock,

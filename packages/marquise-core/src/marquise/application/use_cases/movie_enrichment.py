@@ -27,6 +27,19 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
+class EnrichmentRequest:
+    """Enrich a stable movie after confirmation, or explicitly refresh it."""
+
+    movie_id: str
+    identity: MetadataRepository.ProviderIdentity
+
+    def __post_init__(self) -> None:
+        """Require a stable movie identifier."""
+        if not self.movie_id.strip():
+            raise ValueError("Movie ID must not be blank")
+
+
+@dataclass(frozen=True, slots=True)
 class EnrichmentResult:
     """A movie left not enriched keeps its fields and last successful enrichment.
 
@@ -137,8 +150,7 @@ def _select_values(
 
 
 async def enrich_movie(
-    movie_id: str,
-    identity: MetadataRepository.ProviderIdentity,
+    request: EnrichmentRequest,
     movies: MovieMetadataRepository,
     metadata: MetadataRepository,
     clock: Callable[[], datetime],
@@ -148,8 +160,7 @@ async def enrich_movie(
     """Write selected provider facts for one movie with a confirmed identity.
 
     Args:
-        movie_id: The stable movie to enrich.
-        identity: The confirmed provider identity to read details for.
+        request: The stable movie and its confirmed provider identity.
         movies: Persistence for movie metadata snapshots.
         metadata: Provider facts.
         clock: The timezone-aware time stamped on a successful write.
@@ -162,39 +173,36 @@ async def enrich_movie(
         MetadataFailure: If detail retrieval fails.
         MovieWorkflowConflictError: If the stored identity conflicts, or a
             title write conflict cannot be resolved by appending the year.
-        ValueError: If the movie ID is blank, or the clock returns a timestamp
-            without a timezone.
+        ValueError: If the clock returns a timestamp without a timezone.
     """
-    if not movie_id.strip():
-        raise ValueError("Movie ID must not be blank")
-    snapshot = await movies.get(movie_id)
+    snapshot = await movies.get(request.movie_id)
     if snapshot is None:
-        return not_enriched(movie_id, MetadataNotFoundError("Movie not found"))
-    if identity.provider != "tmdb":
+        return not_enriched(request.movie_id, MetadataNotFoundError("Movie not found"))
+    if request.identity.provider != "tmdb":
         return not_enriched(
-            movie_id,
+            request.movie_id,
             MetadataInvalidDataError("Only TMDB identities can be persisted"),
         )
-    if snapshot.tmdb_id not in (None, identity.id):
+    if snapshot.tmdb_id not in (None, request.identity.id):
         raise MovieWorkflowConflictError("Confirmed identity conflicts with movie")
     if (
         snapshot.metadata_enriched_at is not None
         and snapshot.values.tmdb_vote_count is not None
         and not refresh
     ):
-        return EnrichmentResult(movie_id, "unchanged")
-    batch = await metadata.movie_details(identity)
+        return EnrichmentResult(request.movie_id, "unchanged")
+    batch = await metadata.movie_details(request.identity)
     if batch.failure is not None:
         raise batch.failure
     if not batch.complete or len(batch.items) != 1:
         return not_enriched(
-            movie_id,
+            request.movie_id,
             MetadataInvalidDataError("Expected one complete movie detail"),
         )
     movie = batch.items[0]
-    if movie.identity != identity:
+    if movie.identity != request.identity:
         return not_enriched(
-            movie_id,
+            request.movie_id,
             MetadataInvalidDataError(
                 "Metadata identity differs from confirmed identity"
             ),
@@ -204,13 +212,13 @@ async def enrich_movie(
     if enriched_at.tzinfo is None or enriched_at.utcoffset() is None:
         raise ValueError("Enrichment clock must return a timezone-aware timestamp")
     try:
-        await movies.update_metadata(snapshot, values, identity.id, enriched_at)
+        await movies.update_metadata(snapshot, values, request.identity.id, enriched_at)
     except MovieWorkflowConflictError:
-        retry = _to_year_titled_values(movie_id, snapshot, values)
+        retry = _to_year_titled_values(request.movie_id, snapshot, values)
         if retry is None:
             raise
-        await movies.update_metadata(snapshot, retry, identity.id, enriched_at)
-    return EnrichmentResult(movie_id, "enriched")
+        await movies.update_metadata(snapshot, retry, request.identity.id, enriched_at)
+    return EnrichmentResult(request.movie_id, "enriched")
 
 
 def _to_year_titled_values(
