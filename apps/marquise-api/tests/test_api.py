@@ -22,7 +22,7 @@ from marquise import (
     CinemaNotFoundError,
     CinemaUseCases,
     CountScreeningDaysQuery,
-    GetCinemaMoviesUseCase,
+    GetCinemaMoviesQuery,
     GetCinemaQuery,
     GetCinemaScreeningsQuery,
     GetMovieScreeningsQuery,
@@ -58,8 +58,8 @@ def factory() -> MagicMock:
     fake.cinemas.get_cinema_screenings_query = create_autospec(
         GetCinemaScreeningsQuery, instance=True
     )
-    fake.cinemas.get_cinema_movies_use_case = create_autospec(
-        GetCinemaMoviesUseCase, instance=True
+    fake.cinemas.get_cinema_movies_query = create_autospec(
+        GetCinemaMoviesQuery, instance=True
     )
     fake.movies = create_autospec(MovieUseCases, instance=True)
     fake.movies.list_movies_use_case = create_autospec(ListMoviesUseCase, instance=True)
@@ -1158,7 +1158,7 @@ def test_invalid_screening_query_is_rejected(
     assert response.status_code == 422
     assert response.json()["error_code"] == "invalid_input"
     factory.screenings.search_screenings_query.execute.assert_not_awaited()
-    factory.cinemas.get_cinema_movies_use_case.execute.assert_not_awaited()
+    factory.cinemas.get_cinema_movies_query.execute.assert_not_awaited()
 
 
 def test_search_screenings_invalid_range_returns_422_envelope(
@@ -1410,7 +1410,7 @@ def test_get_movie_screenings_not_found(client: TestClient, factory: MagicMock) 
 
 def test_get_cinema_movies(client: TestClient, factory: MagicMock) -> None:
     """GET /cinemas/{id}/movies returns the cinema's distinct movies."""
-    factory.cinemas.get_cinema_movies_use_case.execute.return_value = SimpleNamespace(
+    factory.cinemas.get_cinema_movies_query.execute.return_value = SimpleNamespace(
         cinema_id="cin-1",
         cinema_name="Cinema One",
         movies=[
@@ -1443,8 +1443,8 @@ def test_get_cinema_movies(client: TestClient, factory: MagicMock) -> None:
     assert body["items"][0]["title"] == "The Odyssey"
     assert body["total"] == 1
 
-    factory.cinemas.get_cinema_movies_use_case.execute.assert_awaited_once_with(
-        GetCinemaMoviesUseCase.InputData(
+    factory.cinemas.get_cinema_movies_query.execute.assert_awaited_once_with(
+        GetCinemaMoviesQuery.InputData(
             cinema_id="cin-1",
             start_date=datetime(2026, 6, 27, tzinfo=UTC),
             end_date=datetime(2026, 6, 28, tzinfo=UTC),
@@ -1456,8 +1456,8 @@ def test_get_cinema_movies(client: TestClient, factory: MagicMock) -> None:
 
 def test_get_cinema_movies_not_found(client: TestClient, factory: MagicMock) -> None:
     """GET /cinemas/{id}/movies returns a 404 envelope for an unknown cinema."""
-    factory.cinemas.get_cinema_movies_use_case.execute.side_effect = (
-        CinemaNotFoundError("A cinema with ID 'missing' was not found")
+    factory.cinemas.get_cinema_movies_query.execute.side_effect = CinemaNotFoundError(
+        "A cinema with ID 'missing' was not found"
     )
 
     response = client.get("/v1/cinemas/missing/movies")
@@ -1469,7 +1469,7 @@ def test_get_cinema_movies_not_found(client: TestClient, factory: MagicMock) -> 
 
 def test_get_cinema_movies_pagination(client: TestClient, factory: MagicMock) -> None:
     """The router forwards page/size and reports the use case's total."""
-    factory.cinemas.get_cinema_movies_use_case.execute.return_value = SimpleNamespace(
+    factory.cinemas.get_cinema_movies_query.execute.return_value = SimpleNamespace(
         cinema_id="cin-1",
         cinema_name="Cinema One",
         movies=[],

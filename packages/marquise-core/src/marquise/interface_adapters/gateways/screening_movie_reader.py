@@ -20,3 +20,13 @@ class ScreeningMovieReadGateway(Protocol):
     ) -> list[dict]:
         """Return one ``day`` and ``screenings`` row per non-empty Montréal date."""
         ...
+
+    async def find_by_cinema(
+        self, request: ScreeningMovieReader.CinemaMoviesRequest
+    ) -> GatewayPage:
+        """Return one title-ordered page of a cinema's movie rows and the total.
+
+        List columns (``directors``, ``cast_members``, ``genres``,
+        ``origin_countries``) stay comma-separated strings.
+        """
+        ...

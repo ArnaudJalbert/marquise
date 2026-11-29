@@ -47,6 +47,7 @@ from marquise.application.queries.fetch_screenings_from_source import (
     FetchScreeningsFromSourceQuery,
 )
 from marquise.application.queries.get_cinema import GetCinemaQuery
+from marquise.application.queries.get_cinema_movies import GetCinemaMoviesQuery
 from marquise.application.queries.get_cinema_screenings import (
     GetCinemaScreeningsQuery,
 )
@@ -65,7 +66,6 @@ from marquise.application.use_cases.create_screenings import CreateScreeningsCom
 from marquise.application.use_cases.create_source import CreateSourceUseCase
 from marquise.application.use_cases.delete_cinema import DeleteCinemaUseCase
 from marquise.application.use_cases.delete_source import DeleteSourceUseCase
-from marquise.application.use_cases.get_cinema_movies import GetCinemaMoviesUseCase
 from marquise.application.use_cases.get_movie import GetMovieUseCase
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.application.use_cases.list_movies import ListMoviesUseCase
@@ -119,7 +119,7 @@ __all__ = [
     "DeleteCinemaUseCase",
     "DeleteSourceUseCase",
     "FetchScreeningsFromSourceQuery",
-    "GetCinemaMoviesUseCase",
+    "GetCinemaMoviesQuery",
     "GetCinemaQuery",
     "GetCinemaScreeningsQuery",
     "GetCinemaSourceQuery",
