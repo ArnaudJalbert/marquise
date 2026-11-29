@@ -71,7 +71,7 @@ EXPECTED_PUBLIC_SURFACE: set[str] = {
     "TooManyMovieIdsError",
     "TooManyScreeningDaysError",
     "UnassignSourceUseCase",
-    "UpdateCinemaUseCase",
+    "UpdateCinemaCommand",
 }
 
 

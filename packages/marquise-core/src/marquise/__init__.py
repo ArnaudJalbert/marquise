@@ -75,7 +75,7 @@ from marquise.application.use_cases.list_registry_sources import (
 from marquise.application.use_cases.merge_movies import MergeMoviesUseCase
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
 from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
-from marquise.application.use_cases.update_cinema import UpdateCinemaUseCase
+from marquise.application.use_cases.update_cinema import UpdateCinemaCommand
 from marquise.bootstrap import create_factory_session
 from marquise.infrastructure.di.factory import MarquiseFactory
 from marquise.infrastructure.di.use_case_areas import (
@@ -147,5 +147,5 @@ __all__ = [
     "TooManyMovieIdsError",
     "TooManyScreeningDaysError",
     "UnassignSourceUseCase",
-    "UpdateCinemaUseCase",
+    "UpdateCinemaCommand",
 ]

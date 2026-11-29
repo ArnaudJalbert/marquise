@@ -1,7 +1,8 @@
-"""Update cinema use case."""
+"""Command: replace every field of an existing cinema."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from marquise.application.exceptions import CinemaNotFoundError
@@ -9,13 +10,11 @@ from marquise.application.repositories import CinemaRepository
 from marquise.domain.entities import Cinema
 from marquise.domain.value_objects import CinemaId
 
+logger = logging.getLogger(__name__)
 
-class UpdateCinemaUseCase:
-    """Use case for updating an existing cinema.
 
-    Replaces all fields of an existing cinema identified by its ID and
-    raises an error if no cinema with the given ID exists.
-    """
+class UpdateCinemaCommand:
+    """Replace every field of an existing cinema identified by its ID."""
 
     @dataclass(frozen=True, slots=True)
     class InputData:
@@ -39,9 +38,20 @@ class UpdateCinemaUseCase:
             """Validate input data.
 
             Raises:
-                ValueError: If cinema_id or name is empty, or if
-                    address/city/website are provided but whitespace-only.
+                TypeError: If a field is not a string, or not None when optional.
+                ValueError: If cinema_id or name is empty, or if an optional
+                    field is provided but whitespace-only.
             """
+            if not isinstance(self.cinema_id, str):
+                raise TypeError("cinema_id must be a string")
+            if not isinstance(self.name, str):
+                raise TypeError("name must be a string")
+            if not isinstance(self.address, str | None):
+                raise TypeError("address must be a string or None")
+            if not isinstance(self.city, str | None):
+                raise TypeError("city must be a string or None")
+            if not isinstance(self.website, str | None):
+                raise TypeError("website must be a string or None")
             if not self.cinema_id.strip():
                 raise ValueError("cinema_id must not be empty")
             if not self.name.strip():
@@ -58,63 +68,46 @@ class UpdateCinemaUseCase:
         """Output data returned after a successful update.
 
         Attributes:
-            id: The unique identifier of the updated cinema.
-            name: Updated display name.
-            address: Updated street address (optional).
-            city: Updated city (optional).
-            website: Updated website URL (optional).
+            cinema_id: The unique identifier of the updated cinema.
         """
 
-        id: str
-        name: str
-        address: str | None = None
-        city: str | None = None
-        website: str | None = None
+        cinema_id: str
 
     def __init__(self, cinema_repository: CinemaRepository) -> None:
-        """Initialize the use case.
+        """Initialize the command.
 
         Args:
             cinema_repository: A repository for cinema persistence.
         """
-        self.cinema_repository = cinema_repository
+        self._cinema_repository = cinema_repository
 
     async def execute(self, input_data: InputData) -> OutputData:
-        """Update an existing cinema.
-
-        Constructs a cinema entity from the input data and delegates to
-        the repository. If no cinema with the given ID exists, the
-        repository raises ``CinemaNotFoundError`` representing an
-        application-layer error.
+        """Replace every field of an existing cinema.
 
         Args:
-            input_data: The input data for updating the cinema.
+            input_data: The ID of the cinema and its new details.
 
         Returns:
-            The output data containing the updated cinema details.
+            The ID of the updated cinema.
 
         Raises:
             CinemaNotFoundError: If no cinema with the given ID exists.
         """
-        cinema_id = CinemaId(value=input_data.cinema_id)
         cinema = Cinema(
-            id=cinema_id,
+            id=CinemaId(value=input_data.cinema_id),
             name=input_data.name,
             address=input_data.address,
             city=input_data.city,
             website=input_data.website,
         )
-        updated = await self.cinema_repository.update(cinema)
+        updated = await self._update_existing(cinema)
+        logger.info("Updated cinema %s", updated.id.value)
+        return self.OutputData(cinema_id=updated.id.value)
 
+    async def _update_existing(self, cinema: Cinema) -> Cinema:
+        updated = await self._cinema_repository.update(cinema)
         if updated is None:
             raise CinemaNotFoundError(
-                f"A cinema with ID '{input_data.cinema_id}' was not found"
+                f"A cinema with ID '{cinema.id.value}' was not found"
             )
-
-        return self.OutputData(
-            id=str(updated.id),
-            name=updated.name,
-            address=updated.address,
-            city=updated.city,
-            website=updated.website,
-        )
+        return updated

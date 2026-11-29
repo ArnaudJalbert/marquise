@@ -22,7 +22,7 @@ from marquise import (
     MovieUseCases,
     ScreeningUseCases,
     SourceUseCases,
-    UpdateCinemaUseCase,
+    UpdateCinemaCommand,
 )
 from marquise_cli import helpers
 
@@ -31,7 +31,7 @@ UseCaseType = type[
     | DeleteCinemaUseCase
     | DeleteSourceUseCase
     | ListCinemasQuery
-    | UpdateCinemaUseCase
+    | UpdateCinemaCommand
 ]
 
 
