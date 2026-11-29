@@ -25,8 +25,8 @@ from marquise import (
     GetCinemaMoviesUseCase,
     GetCinemaQuery,
     GetCinemaScreeningsQuery,
+    GetMovieQuery,
     GetMovieScreeningsQuery,
-    GetMovieUseCase,
     GetScreeningQuery,
     ListCinemasQuery,
     ListMoviesUseCase,
@@ -63,7 +63,7 @@ def factory() -> MagicMock:
     )
     fake.movies = create_autospec(MovieUseCases, instance=True)
     fake.movies.list_movies_use_case = create_autospec(ListMoviesUseCase, instance=True)
-    fake.movies.get_movie_use_case = create_autospec(GetMovieUseCase, instance=True)
+    fake.movies.get_movie_query = create_autospec(GetMovieQuery, instance=True)
     fake.movies.get_movie_screenings_query = create_autospec(
         GetMovieScreeningsQuery, instance=True
     )
@@ -487,7 +487,7 @@ def test_get_cinema_screenings_ignores_unsupported_query_params(
 
 def test_get_movie(client: TestClient, factory: MagicMock) -> None:
     """GET /movies/{id} returns the movie."""
-    factory.movies.get_movie_use_case.execute.return_value = SimpleNamespace(
+    factory.movies.get_movie_query.execute.return_value = SimpleNamespace(
         id="mov-1",
         title="The Odyssey",
         release_year=2026,
@@ -513,14 +513,14 @@ def test_get_movie(client: TestClient, factory: MagicMock) -> None:
     assert body["release_year"] == 2026
     assert body["tmdb_rating"] == 8.1
     assert body["tmdb_vote_count"] == 1234
-    factory.movies.get_movie_use_case.execute.assert_awaited_once_with(
-        GetMovieUseCase.InputData(movie_id="mov-1")
+    factory.movies.get_movie_query.execute.assert_awaited_once_with(
+        GetMovieQuery.InputData(movie_id="mov-1")
     )
 
 
 def test_get_movie_not_found(client: TestClient, factory: MagicMock) -> None:
     """A missing movie yields 404 with the standard error envelope."""
-    factory.movies.get_movie_use_case.execute.side_effect = MovieNotFoundError("nope")
+    factory.movies.get_movie_query.execute.side_effect = MovieNotFoundError("nope")
 
     response = client.get("/v1/movies/missing")
 
@@ -540,7 +540,7 @@ def test_unhandled_exception_returns_generic_500(
     handler's response is sent (Starlette's ServerErrorMiddleware behavior),
     which would make this test raise instead of asserting on the response.
     """
-    factory.movies.get_movie_use_case.execute.side_effect = RuntimeError("db exploded")
+    factory.movies.get_movie_query.execute.side_effect = RuntimeError("db exploded")
     client = client_opener(factory, raise_server_exceptions=False)
 
     response = client.get("/v1/movies/mov-1")
@@ -716,7 +716,7 @@ def test_list_cinemas_is_cached(client: TestClient, factory: MagicMock) -> None:
 
 def test_get_movie_is_cached(client: TestClient, factory: MagicMock) -> None:
     """A second request for the same movie reuses the cached response."""
-    factory.movies.get_movie_use_case.execute.return_value = SimpleNamespace(
+    factory.movies.get_movie_query.execute.return_value = SimpleNamespace(
         id="mov-1",
         title="The Odyssey",
         release_year=2026,
@@ -740,7 +740,7 @@ def test_get_movie_is_cached(client: TestClient, factory: MagicMock) -> None:
     assert first.headers.get("X-FastAPI-Cache") == "MISS"
     assert second.headers.get("X-FastAPI-Cache") == "HIT"
     assert second.json() == first.json()
-    factory.movies.get_movie_use_case.execute.assert_awaited_once()
+    factory.movies.get_movie_query.execute.assert_awaited_once()
 
 
 def test_list_movies_is_cached(client: TestClient, factory: MagicMock) -> None:
@@ -802,7 +802,7 @@ def test_different_movies_have_separate_cache_entries(
 ) -> None:
     """Requests for different movie IDs have separate cache entries."""
 
-    def mock_execute(request: GetMovieUseCase.InputData) -> SimpleNamespace:
+    def mock_execute(request: GetMovieQuery.InputData) -> SimpleNamespace:
         return SimpleNamespace(
             id=request.movie_id,
             title=f"Movie {request.movie_id}",
@@ -819,7 +819,7 @@ def test_different_movies_have_separate_cache_entries(
             origin_countries=None,
         )
 
-    factory.movies.get_movie_use_case.execute.side_effect = mock_execute
+    factory.movies.get_movie_query.execute.side_effect = mock_execute
 
     response1 = client.get("/v1/movies/mov-1")
     response2 = client.get("/v1/movies/mov-2")
@@ -828,23 +828,21 @@ def test_different_movies_have_separate_cache_entries(
     assert response1.json()["id"] == "mov-1"
     assert response2.json()["id"] == "mov-2"
     assert response1_again.json() == response1.json()
-    assert factory.movies.get_movie_use_case.execute.call_count == 2
+    assert factory.movies.get_movie_query.execute.call_count == 2
 
 
 def test_not_found_errors_are_not_cached(
     client: TestClient, factory: MagicMock
 ) -> None:
     """404 responses are not cached; repeat requests re-execute the use case."""
-    factory.movies.get_movie_use_case.execute.side_effect = MovieNotFoundError(
-        "not found"
-    )
+    factory.movies.get_movie_query.execute.side_effect = MovieNotFoundError("not found")
 
     response1 = client.get("/v1/movies/missing")
     response2 = client.get("/v1/movies/missing")
 
     assert response1.status_code == 404
     assert response2.status_code == 404
-    assert factory.movies.get_movie_use_case.execute.call_count == 2
+    assert factory.movies.get_movie_query.execute.call_count == 2
 
 
 def test_list_cinemas_with_name_filter_creates_separate_cache_entry(

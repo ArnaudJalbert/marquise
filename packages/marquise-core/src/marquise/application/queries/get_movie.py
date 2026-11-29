@@ -1,16 +1,15 @@
-"""Get movie by ID use case (read-only)."""
+"""Query one movie's display data without constructing domain entities."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from marquise.application.exceptions import MovieNotFoundError
-from marquise.application.repositories import MovieRepository
-from marquise.domain.value_objects import MovieId
+from marquise.application.readers import MovieReader
 
 
-class GetMovieUseCase:
-    """Use case for retrieving a single movie by its ID."""
+class GetMovieQuery:
+    """Retrieve one movie projection through an injected reader."""
 
     @dataclass(frozen=True, slots=True)
     class InputData:
@@ -69,13 +68,13 @@ class GetMovieUseCase:
         tmdb_rating: float | None = None
         tmdb_vote_count: int | None = None
 
-    def __init__(self, movie_repository: MovieRepository) -> None:
-        """Initialize the use case.
+    def __init__(self, movie_reader: MovieReader) -> None:
+        """Initialize the query.
 
         Args:
-            movie_repository: A repository for querying movies.
+            movie_reader: A reader for movie display data.
         """
-        self.movie_repository = movie_repository
+        self._movie_reader = movie_reader
 
     async def execute(self, input_data: InputData) -> OutputData:
         """Retrieve a movie by its ID.
@@ -89,16 +88,14 @@ class GetMovieUseCase:
         Raises:
             MovieNotFoundError: If no movie with the given ID exists.
         """
-        movie = await self.movie_repository.find_by_id(
-            MovieId(value=input_data.movie_id)
-        )
+        movie = await self._movie_reader.find_by_id(input_data.movie_id)
         if movie is None:
             raise MovieNotFoundError(
                 f"A movie with ID '{input_data.movie_id}' was not found"
             )
 
         return self.OutputData(
-            id=str(movie.id),
+            id=movie.id,
             title=movie.title,
             release_year=movie.release_year,
             directors=movie.directors,

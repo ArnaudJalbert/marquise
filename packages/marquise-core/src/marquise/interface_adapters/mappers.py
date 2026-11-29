@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from marquise.application.readers import CinemaReader, ScreeningReader
+from marquise.application.readers import CinemaReader, MovieReader, ScreeningReader
 from marquise.domain.entities import Cinema, Movie
 from marquise.domain.value_objects import CinemaId, MovieId
 
@@ -125,4 +125,32 @@ def to_cinema_data(row: dict) -> CinemaReader.CinemaData:
         address=row["address"],
         city=row["city"],
         website=row["website"],
+    )
+
+
+def to_movie_data(row: dict) -> MovieReader.MovieData:
+    """Map a movie display row without hydrating a Movie entity.
+
+    Args:
+        row: The gateway row with movie display columns.
+
+    Returns:
+        The matching movie read model.
+    """
+    return MovieReader.MovieData(
+        id=row["id"],
+        title=row["title"],
+        release_year=row["release_year"],
+        directors=_split_comma_separated_values(row["directors"]),
+        cast=_split_comma_separated_values(row["cast_members"]),
+        duration_minutes=row["duration_minutes"],
+        description=row["description"],
+        poster_url=row["poster_url"],
+        trailer_url=row["trailer_url"],
+        genres=_split_comma_separated_values(row["genres"]),
+        original_title=row["original_title"],
+        rating=row["rating"],
+        origin_countries=_split_comma_separated_values(row["origin_countries"]),
+        tmdb_rating=row["tmdb_rating"],
+        tmdb_vote_count=row["tmdb_vote_count"],
     )

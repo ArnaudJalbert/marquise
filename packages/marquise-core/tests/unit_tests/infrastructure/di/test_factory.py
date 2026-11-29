@@ -21,6 +21,7 @@ from marquise.application.queries.get_cinema_screenings import (
     GetCinemaScreeningsQuery,
 )
 from marquise.application.queries.get_cinema_source import GetCinemaSourceQuery
+from marquise.application.queries.get_movie import GetMovieQuery
 from marquise.application.queries.get_movie_screenings import (
     GetMovieScreeningsQuery,
 )
@@ -37,7 +38,6 @@ from marquise.application.use_cases.create_source import CreateSourceUseCase
 from marquise.application.use_cases.delete_cinema import DeleteCinemaUseCase
 from marquise.application.use_cases.delete_source import DeleteSourceUseCase
 from marquise.application.use_cases.get_cinema_movies import GetCinemaMoviesUseCase
-from marquise.application.use_cases.get_movie import GetMovieUseCase
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.application.use_cases.list_movies import ListMoviesUseCase
 from marquise.application.use_cases.list_registry_sources import (
@@ -80,7 +80,7 @@ def database() -> MagicMock:
         ("cinemas.get_cinema_movies_use_case", GetCinemaMoviesUseCase),
         ("cinemas.get_cinema_screenings_query", GetCinemaScreeningsQuery),
         ("movies.list_movies_use_case", ListMoviesUseCase),
-        ("movies.get_movie_use_case", GetMovieUseCase),
+        ("movies.get_movie_query", GetMovieQuery),
         ("movies.get_movie_screenings_query", GetMovieScreeningsQuery),
         ("movies.refresh_movies_use_case", RefreshMoviesUseCase),
         ("movies.merge_movies_use_case", MergeMoviesUseCase),
