@@ -38,23 +38,20 @@ def sample_source_definition() -> SourceDefinition:
 
 
 @pytest.mark.asyncio
-async def test_fetch_showtimes_adapts_dicts_to_showtime_rows(
+async def test_fetch_showtimes_returns_the_adapter_rows(
     sample_cinema: Cinema,
     sample_source_definition: SourceDefinition,
 ) -> None:
-    """Test fetch_showtimes maps raw dicts to ShowtimeRow dataclasses."""
+    """The registry looks up the named adapter and returns its rows unchanged."""
     registry = ScraperSourceRegistry()
     mock_adapter = create_autospec(SourceAdapter, instance=True)
-    mock_adapter.fetch_showtimes.return_value = [
-        {
-            "movie_title": "Movie A",
-            "showtime": "2026-06-07T19:30:00",
-        },
-        {
-            "movie_title": "Movie B",
-            "showtime": "2026-06-07T21:00:00",
-        },
+    rows = [
+        ShowtimeRow(
+            movie_title="Movie A",
+            showtime=datetime(2026, 6, 7, 19, 30, tzinfo=UTC),
+        ),
     ]
+    mock_adapter.fetch_showtimes.return_value = rows
 
     registry.register("test_source", mock_adapter)
 
@@ -65,14 +62,7 @@ async def test_fetch_showtimes_adapts_dicts_to_showtime_rows(
         end_date=datetime(2026, 6, 7, 23, 59, 59, tzinfo=UTC),
     )
 
-    assert len(results) == 2
-
-    assert isinstance(results[0], ShowtimeRow)
-    assert results[0].movie_title == "Movie A"
-    assert results[0].showtime == datetime(2026, 6, 7, 19, 30, 0, tzinfo=UTC)
-
-    assert results[1].movie_title == "Movie B"
-
+    assert results == rows
     mock_adapter.fetch_showtimes.assert_awaited_once_with(
         cinema=sample_cinema,
         start_date=datetime(2026, 6, 7, tzinfo=UTC),
@@ -119,27 +109,3 @@ async def test_fetch_showtimes_raises_key_error_for_unknown_source(
             start_date=datetime(2026, 6, 7, tzinfo=UTC),
             end_date=datetime(2026, 6, 7, 23, 59, 59, tzinfo=UTC),
         )
-
-
-@pytest.mark.asyncio
-async def test_fetch_showtimes_skips_rows_without_showtime(
-    sample_cinema: Cinema,
-    sample_source_definition: SourceDefinition,
-) -> None:
-    """Test fetch_showtimes skips rows that have no showtime key."""
-    registry = ScraperSourceRegistry()
-    mock_adapter = create_autospec(SourceAdapter, instance=True)
-    mock_adapter.fetch_showtimes.return_value = [
-        {"movie_title": "Only Title"},
-    ]
-
-    registry.register("test_source", mock_adapter)
-
-    results = await registry.fetch_showtimes(
-        cinema=sample_cinema,
-        source_definition=sample_source_definition,
-        start_date=datetime(2026, 6, 7, tzinfo=UTC),
-        end_date=datetime(2026, 6, 7, 23, 59, 59, tzinfo=UTC),
-    )
-
-    assert results == []

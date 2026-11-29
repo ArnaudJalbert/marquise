@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from marquise.application.sources import MovieEnrichmentData
 from marquise.domain.entities import Cinema
 from marquise.domain.value_objects import CinemaId
 from marquise.interface_adapters.sources.cineplex import (
@@ -158,7 +159,7 @@ async def test_fetch_showtimes_dedupes_same_external_id_different_titles(
     result = await adapter.fetch_showtimes(sample_cinema, start, end)
 
     assert len(result) == 1
-    assert result[0]["movie_title"] == "A Movie"
+    assert result[0].movie_title == "A Movie"
 
 
 @pytest.mark.asyncio
@@ -187,7 +188,7 @@ async def test_fetch_movie_detail_delegates_to_source(
     adapter = CineplexAdapter(mock_source)
     result = await adapter.fetch_movie_detail("the-odyssey")
 
-    assert result == {"description": "A movie"}
+    assert result == MovieEnrichmentData(description="A movie")
     mock_source.fetch_movie_detail.assert_awaited_once_with(slug="the-odyssey")
 
 

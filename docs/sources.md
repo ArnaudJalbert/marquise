@@ -14,12 +14,16 @@ Each source has two sides:
 1. **Scraper** (`packages/marquise-core/src/marquise/infrastructure/sources/<name>.py`)
    — HTTP/API I/O, returns plain dict rows (`ShowtimeRow` shape).
 2. **Adapter** (`packages/marquise-core/src/marquise/interface_adapters/sources/<name>.py`)
-   — implements `SourceAdapter` protocol; delegates to the scraper gateway.
+   — implements `SourceAdapter` protocol; delegates to the scraper gateway and
+   returns `list[ShowtimeRow]` and `MovieEnrichmentData | None`. Every adapter
+   parses scraper dicts with the shared parser in
+   `interface_adapters/sources/showtime_parser.py`, which skips rows with no
+   showtime or a blank title.
 
 The **registry** port is `SourceRegistry` in `application/sources/`, beside
 `ShowtimeRow` and `MovieEnrichmentData`. `ScraperSourceRegistry`
-(`interface_adapters/sources/scraper_source_registry.py`) implements it and maps
-source names to adapter instances. Dedicated wiring in
+(`interface_adapters/sources/scraper_source_registry.py`) implements it. It only
+registers adapters by source name and looks them up. Dedicated wiring in
 `infrastructure/di/source_registry.py` registers adapters at startup.
 
 Use cases call the `SourceRegistry` port — they never import scrapers directly.
@@ -49,7 +53,8 @@ Showtimes must emit UTC ISO 8601 timestamps — use
 
 1. Add scraper as `infrastructure/sources/<name>.py`.
 2. Add adapter under `interface_adapters/sources/<name>.py`
-   implementing `SourceAdapter` (see `base.py`).
+   implementing `SourceAdapter` (see `base.py`). Pass scraper output through
+   `to_showtime_rows` and `to_movie_enrichment` from `showtime_parser.py`.
 3. Register in `infrastructure/di/source_registry.py`.
 4. Unit-test the adapter with a mocked scraper gateway (`create_autospec`).
 5. Add integration coverage only if the scraper needs real network validation.

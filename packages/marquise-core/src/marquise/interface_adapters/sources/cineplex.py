@@ -7,11 +7,15 @@ expected by ``CineplexSource``, then delegates scraping.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
+from marquise.application.sources import MovieEnrichmentData, ShowtimeRow
 from marquise.domain.entities import Cinema
 from marquise.interface_adapters.gateways.showtime_source import (
     ShowtimeSource,
+)
+from marquise.interface_adapters.sources.showtime_parser import (
+    to_movie_enrichment,
+    to_showtime_rows,
 )
 
 _CINEMA_LOCATION_MAPPINGS: dict[str, int] = {
@@ -50,7 +54,7 @@ class CineplexAdapter:
         cinema: Cinema,
         start_date: datetime,
         end_date: datetime,
-    ) -> list[dict[str, Any]]:
+    ) -> list[ShowtimeRow]:
         """Fetch showtimes for a cinema from Cineplex.
 
         Args:
@@ -59,7 +63,7 @@ class CineplexAdapter:
             end_date: End of date range (inclusive).
 
         Returns:
-            A list of raw screening dicts.
+            The listed showtimes as ``ShowtimeRow``s.
 
         Raises:
             ValueError: If the cinema name is not mapped to a known
@@ -70,7 +74,7 @@ class CineplexAdapter:
             raise ValueError(
                 f"No Cineplex location ID mapping for cinema '{cinema.name}'"
             )
-        rows = await self._source.fetch_showtimes(
+        raw_rows = await self._source.fetch_showtimes(
             location_id=location_id,
             start_date=start_date,
             end_date=end_date,
@@ -87,33 +91,38 @@ class CineplexAdapter:
         # constraint on external_id. Dedupe on external_id first whenever
         # it looks like a real session ID (source falls back to 0 when
         # missing).
-        seen_external_ids: set[str] = set()
-        seen_pairs: set[tuple[str, str]] = set()
-        deduped: list[dict[str, Any]] = []
-        for row in rows:
-            external_id = row.get("external_id")
-            if external_id and external_id != "0":
-                if external_id in seen_external_ids:
-                    continue
-                seen_external_ids.add(external_id)
-            else:
-                pair = (row["movie_title"], row["showtime"])
-                if pair in seen_pairs:
-                    continue
-                seen_pairs.add(pair)
-            deduped.append(row)
-        return deduped
+        return _drop_repeated_sessions(to_showtime_rows(raw_rows))
 
     async def fetch_movie_detail(
         self,
         identifier: str,
-    ) -> dict[str, Any] | None:
+    ) -> MovieEnrichmentData | None:
         """Fetch enriched movie metadata from Cineplex.
 
         Args:
             identifier: The film slug (e.g. ``"the-odyssey"``).
 
         Returns:
-            A raw dict of movie metadata, or ``None``.
+            The movie enrichment, or ``None`` when the source has none.
         """
-        return await self._source.fetch_movie_detail(slug=identifier)
+        raw_detail = await self._source.fetch_movie_detail(slug=identifier)
+        return to_movie_enrichment(raw_detail) if raw_detail else None
+
+
+def _drop_repeated_sessions(rows: list[ShowtimeRow]) -> list[ShowtimeRow]:
+    """Keep the first row of each Cineplex session, in source order."""
+    seen_keys: set[tuple[str, ...]] = set()
+    unique_rows: list[ShowtimeRow] = []
+    for row in rows:
+        key = _session_key(row)
+        if key not in seen_keys:
+            seen_keys.add(key)
+            unique_rows.append(row)
+    return unique_rows
+
+
+def _session_key(row: ShowtimeRow) -> tuple[str, ...]:
+    """Key a row by its session ID, or by title and showtime without a real one."""
+    if row.external_id and row.external_id != "0":
+        return ("external_id", row.external_id)
+    return ("title_showtime", row.movie_title, row.showtime.isoformat())
