@@ -7,6 +7,7 @@ expected by ``CineplexSource``, then delegates scraping.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from marquise.application.sources import MovieEnrichmentData, ShowtimeRow
 from marquise.domain.entities import Cinema
@@ -91,7 +92,9 @@ class CineplexAdapter:
         # constraint on external_id. Dedupe on external_id first whenever
         # it looks like a real session ID (source falls back to 0 when
         # missing).
-        return _drop_repeated_sessions(to_showtime_rows(raw_rows))
+        # Dedupe the raw rows before parsing so the keys stay the raw
+        # strings and skipped rows still claim their session.
+        return to_showtime_rows(_drop_repeated_sessions(raw_rows))
 
     async def fetch_movie_detail(
         self,
@@ -109,11 +112,12 @@ class CineplexAdapter:
         return to_movie_enrichment(raw_detail) if raw_detail else None
 
 
-def _drop_repeated_sessions(rows: list[ShowtimeRow]) -> list[ShowtimeRow]:
-    """Keep the first row of each Cineplex session, in source order."""
-    seen_keys: set[tuple[str, ...]] = set()
-    unique_rows: list[ShowtimeRow] = []
-    for row in rows:
+# Any: the scraper returns untyped dicts; showtime_parser types them after this.
+def _drop_repeated_sessions(raw_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep the first raw row of each Cineplex session, in source order."""
+    seen_keys: set[tuple[object, ...]] = set()
+    unique_rows: list[dict[str, Any]] = []
+    for row in raw_rows:
         key = _session_key(row)
         if key not in seen_keys:
             seen_keys.add(key)
@@ -121,8 +125,9 @@ def _drop_repeated_sessions(rows: list[ShowtimeRow]) -> list[ShowtimeRow]:
     return unique_rows
 
 
-def _session_key(row: ShowtimeRow) -> tuple[str, ...]:
-    """Key a row by its session ID, or by title and showtime without a real one."""
-    if row.external_id and row.external_id != "0":
-        return ("external_id", row.external_id)
-    return ("title_showtime", row.movie_title, row.showtime.isoformat())
+def _session_key(row: dict[str, Any]) -> tuple[object, ...]:
+    """Key a raw row by its session ID, or by title and showtime without a real one."""
+    external_id = row.get("external_id")
+    if external_id and external_id != "0":
+        return ("external_id", external_id)
+    return ("title_showtime", row.get("movie_title"), row.get("showtime"))
