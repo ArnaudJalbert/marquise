@@ -47,3 +47,15 @@ async def test_list_registry_sources_returns_empty_list(
     response = await query.execute(query.InputData())
 
     assert response.sources == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("blank_name", ["", "   "])
+async def test_list_registry_sources_rejects_blank_name(
+    query: ListRegistrySourcesQuery, registry: SourceRegistry, blank_name: str
+) -> None:
+    """A blank registry name raises instead of becoming a source entry."""
+    registry.list_available.return_value = ["cineplex", blank_name]
+
+    with pytest.raises(ValueError, match="name must not be empty"):
+        await query.execute(query.InputData())

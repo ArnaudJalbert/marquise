@@ -31,6 +31,10 @@ class ListRegistrySourcesQuery:
 
         name: str
 
+        def __post_init__(self) -> None:
+            if not self.name.strip():
+                raise ValueError("name must not be empty")
+
     @dataclass(frozen=True, slots=True)
     class OutputData:
         """Output data containing the list of registry sources.
