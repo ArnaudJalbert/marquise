@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from marquise import (
     CinemaUseCases,
     GetCinemaQuery,
-    GetMovieUseCase,
+    GetMovieQuery,
     ListCinemasQuery,
     MarquiseFactory,
     MovieNotFoundError,
@@ -90,7 +90,7 @@ def factory() -> MagicMock:
     )
     fake.cinemas.get_cinema_query = create_autospec(GetCinemaQuery, instance=True)
     fake.movies = create_autospec(MovieUseCases, instance=True)
-    fake.movies.get_movie_use_case = create_autospec(GetMovieUseCase, instance=True)
+    fake.movies.get_movie_query = create_autospec(GetMovieQuery, instance=True)
     return fake
 
 
@@ -136,7 +136,7 @@ def test_error_response_request_id_matches_header(
     client: TestClient, factory: MagicMock
 ) -> None:
     """An error envelope's request_id matches the X-Request-ID response header."""
-    factory.movies.get_movie_use_case.execute.side_effect = MovieNotFoundError("nope")
+    factory.movies.get_movie_query.execute.side_effect = MovieNotFoundError("nope")
 
     response = client.get("/v1/movies/missing")
 

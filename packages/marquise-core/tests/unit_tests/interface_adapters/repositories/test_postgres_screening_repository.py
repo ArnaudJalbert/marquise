@@ -21,7 +21,6 @@ from marquise.domain.value_objects import (
 )
 from marquise.interface_adapters.gateways.base import (
     GatewayError,
-    GatewayPage,
 )
 from marquise.interface_adapters.gateways.screening import (
     SaveOutcome,
@@ -238,71 +237,6 @@ async def test_save_with_timezone_aware_datetime(
     result = await repo.save(sample_screening)
 
     assert result.showtime.value.tzinfo == UTC
-
-
-@pytest.mark.asyncio
-async def test_find_distinct_movies_by_cinema() -> None:
-    """Test find_distinct_movies_by_cinema maps rows to Movie entities."""
-    movie_row = {
-        "id": "mov-456",
-        "title": "Test Movie",
-        "release_year": 2026,
-        "directors": None,
-        "cast_members": None,
-        "duration_minutes": None,
-        "description": None,
-        "poster_url": None,
-        "trailer_url": None,
-        "genres": None,
-        "original_title": None,
-        "rating": None,
-        "origin_countries": None,
-    }
-    mock_gateway = create_autospec(ScreeningGateway, instance=True)
-    mock_gateway.find_distinct_movies_by_cinema.return_value = GatewayPage(
-        rows=[movie_row], total=1
-    )
-
-    repo = PostgresScreeningRepository(gateway=mock_gateway)
-    start = datetime(2026, 6, 7, tzinfo=UTC)
-    end = datetime(2026, 6, 7, 23, 59, 59, tzinfo=UTC)
-    result = await repo.find_distinct_movies_by_cinema(
-        cinema_id=CinemaId(value="cin-789"),
-        start_date=start,
-        end_date=end,
-    )
-
-    assert len(result.items) == 1
-    assert result.total == 1
-    assert result.items[0].id == MovieId(value="mov-456")
-    assert result.items[0].title == "Test Movie"
-    assert result.items[0].release_year == 2026
-    mock_gateway.find_distinct_movies_by_cinema.assert_awaited_once_with(
-        cinema_id="cin-789",
-        start_date=start,
-        end_date=end,
-        limit=None,
-        offset=0,
-    )
-
-
-@pytest.mark.asyncio
-async def test_find_distinct_movies_by_cinema_empty() -> None:
-    """Test find_distinct_movies_by_cinema returns an empty page."""
-    mock_gateway = create_autospec(ScreeningGateway, instance=True)
-    mock_gateway.find_distinct_movies_by_cinema.return_value = GatewayPage(
-        rows=[], total=0
-    )
-
-    repo = PostgresScreeningRepository(gateway=mock_gateway)
-    result = await repo.find_distinct_movies_by_cinema(
-        cinema_id=CinemaId(value="cin-empty"),
-        start_date=datetime(2026, 6, 7, tzinfo=UTC),
-        end_date=datetime(2026, 6, 7, 23, 59, 59, tzinfo=UTC),
-    )
-
-    assert result.items == []
-    assert result.total == 0
 
 
 @pytest.mark.asyncio

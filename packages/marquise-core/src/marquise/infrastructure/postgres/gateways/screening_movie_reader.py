@@ -112,6 +112,48 @@ class PostgresScreeningMovieReadGateway:
             )
         return [dict(row) for row in rows]
 
+    async def find_by_cinema(
+        self, request: ScreeningMovieReader.CinemaMoviesRequest
+    ) -> GatewayPage:
+        """Page a cinema's distinct movies by title, with the true total."""
+        where_clause = (
+            "WHERE s.cinema_id = $1 AND s.showtime >= $2 AND s.showtime <= $3"
+        )
+        arguments = (
+            request.cinema_id,
+            to_naive_utc(request.start),
+            to_naive_utc(request.end),
+        )
+        async with self._pool.acquire() as connection:
+            total = await connection.fetchval(
+                f"""
+                SELECT COUNT(DISTINCT s.movie_id)
+                FROM "{self._schema}".screenings s
+                {where_clause}
+                """,
+                *arguments,
+            )
+            rows = await connection.fetch(
+                f"""
+                SELECT * FROM (
+                    SELECT DISTINCT ON (m.id) m.id, m.title, m.release_year,
+                           m.directors, m.cast_members, m.duration_minutes,
+                           m.description, m.poster_url, m.trailer_url, m.genres,
+                           m.original_title, m.rating, m.origin_countries
+                    FROM "{self._schema}".screenings s
+                    JOIN "{self._schema}".movies m ON s.movie_id = m.id
+                    {where_clause}
+                    ORDER BY m.id
+                ) AS distinct_movies
+                ORDER BY title
+                LIMIT $4 OFFSET $5
+                """,
+                *arguments,
+                request.size,
+                calculate_page_offset(request.page, request.size),
+            )
+        return GatewayPage(rows=[dict(row) for row in rows], total=total)
+
     def _build_qualifying_screenings_sql(self) -> str:
         """Return the listing's FROM and WHERE clauses over arguments $1 to $10."""
         return f'''

@@ -17,7 +17,7 @@ from marquise import (
     CreateSourceUseCase,
     DeleteSourceUseCase,
     ListCinemasQuery,
-    ListRegistrySourcesUseCase,
+    ListRegistrySourcesQuery,
     ListSourcesQuery,
     SourceNotFoundError,
     UnassignSourceUseCase,
@@ -41,11 +41,11 @@ class _SourceEntry:
     description: str | None = None
 
 
-def _registry_use_case(sources: list[_SourceEntry]) -> MagicMock:
-    """Build configured registry-source use-case mock."""
-    use_case = create_autospec(ListRegistrySourcesUseCase, instance=True)
-    use_case.execute = AsyncMock(return_value=SimpleNamespace(sources=sources))
-    return use_case
+def _registry_query(sources: list[_SourceEntry]) -> MagicMock:
+    """Build configured registry-source query mock."""
+    query = create_autospec(ListRegistrySourcesQuery, instance=True)
+    query.execute = AsyncMock(return_value=SimpleNamespace(sources=sources))
+    return query
 
 
 def _list_query(sources: list[_SourceEntry]) -> MagicMock:
@@ -179,7 +179,7 @@ async def test_source_register_new_source(
     create_use_case.execute = AsyncMock(
         return_value=SimpleNamespace(name="cinemacinema")
     )
-    mock_factory.sources.list_registry_sources_use_case = _registry_use_case(
+    mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query([])
@@ -206,7 +206,7 @@ async def test_source_register_all_existing(
 ) -> None:
     """Verify source register does not create existing sources."""
     create_use_case = create_autospec(CreateSourceUseCase, instance=True)
-    mock_factory.sources.list_registry_sources_use_case = _registry_use_case(
+    mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(
@@ -227,7 +227,7 @@ async def test_source_unregister_success(
     """Verify source unregister executes delete use case after confirmation."""
     delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
     delete_use_case.execute = AsyncMock()
-    mock_factory.sources.list_registry_sources_use_case = _registry_use_case(
+    mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(
@@ -253,7 +253,7 @@ async def test_source_unregister_no_selection(
 ) -> None:
     """Verify source unregister does not delete without selection."""
     delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
-    mock_factory.sources.list_registry_sources_use_case = _registry_use_case(
+    mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(
@@ -275,7 +275,7 @@ async def test_source_unregister_empty_db(
 ) -> None:
     """Verify source unregister exits when database has no sources."""
     delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
-    mock_factory.sources.list_registry_sources_use_case = _registry_use_case([])
+    mock_factory.sources.list_registry_sources_query = _registry_query([])
     mock_factory.sources.list_sources_query = _list_query([])
     mock_factory.sources.delete_source_use_case = delete_use_case
 
@@ -291,7 +291,7 @@ async def test_source_unregister_cancelled_at_confirm(
 ) -> None:
     """Verify source unregister does not delete when confirmation is declined."""
     delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
-    mock_factory.sources.list_registry_sources_use_case = _registry_use_case(
+    mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(
@@ -317,7 +317,7 @@ async def test_source_unregister_partial_failure(
     """Verify an unexpected delete failure stops unregister and propagates."""
     delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
     delete_use_case.execute = AsyncMock(side_effect=ValueError("Something went wrong"))
-    mock_factory.sources.list_registry_sources_use_case = _registry_use_case(
+    mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(

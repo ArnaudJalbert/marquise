@@ -6,19 +6,15 @@ interface (application).  No SQL, no asyncpg — pure entity mapping.
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from marquise.application.exceptions import (
     ScreeningAlreadyExistsError,
     ScreeningExternalIdConflictError,
     ScreeningNotFoundError,
 )
 from marquise.application.exceptions.screening import ScreeningWriteConflictError
-from marquise.application.page import Page
 from marquise.application.repositories import ScreeningRepository
-from marquise.domain.entities import Movie, Screening
+from marquise.domain.entities import Screening
 from marquise.domain.value_objects import (
-    CinemaId,
     ScreeningId,
     Showtime,
 )
@@ -176,41 +172,6 @@ class PostgresScreeningRepository(ScreeningRepository):
             True if a screening was deleted, False otherwise.
         """
         return await self._gateway.delete(screening_id=str(screening_id))
-
-    async def find_distinct_movies_by_cinema(
-        self,
-        cinema_id: CinemaId,
-        start_date: datetime,
-        end_date: datetime,
-        limit: int | None = None,
-        offset: int = 0,
-    ) -> Page[Movie]:
-        """Find distinct movies with a screening at a cinema in a date range.
-
-        Args:
-            cinema_id: The cinema to filter by.
-            start_date: Start of the showtime range (inclusive).
-            end_date: End of the showtime range (inclusive).
-            limit: Max number of movies to return. If None, all matching
-                movies are returned unbounded.
-            offset: Number of matching movies to skip before returning
-                results.
-
-        Returns:
-            A ``Page[Movie]`` with the matching movies and the total count of
-            distinct movies matching the cinema and date range.
-        """
-        gateway_page = await self._gateway.find_distinct_movies_by_cinema(
-            cinema_id=str(cinema_id),
-            start_date=start_date,
-            end_date=end_date,
-            limit=limit,
-            offset=offset,
-        )
-        return Page(
-            items=[to_movie(row) for row in gateway_page.rows],
-            total=gateway_page.total,
-        )
 
     @staticmethod
     def _to_entity(data: dict) -> Screening:

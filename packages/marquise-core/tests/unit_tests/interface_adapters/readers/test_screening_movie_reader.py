@@ -83,3 +83,58 @@ async def test_day_counts_map_gateway_rows() -> None:
         ScreeningMovieReader.DayCount(date(2026, 11, 3), 33),
         ScreeningMovieReader.DayCount(date(2026, 11, 4), 1),
     ]
+
+
+@pytest.mark.asyncio
+async def test_cinema_movies_split_comma_separated_metadata() -> None:
+    """A cinema's movie rows map to read models, splitting list columns."""
+    gateway = create_autospec(ScreeningMovieReadGateway, instance=True)
+    gateway.find_by_cinema.return_value = GatewayPage(
+        rows=[
+            {
+                "id": "m1",
+                "title": "Movie",
+                "release_year": 2026,
+                "directors": "Director One,Director Two",
+                "cast_members": "Actor One",
+                "duration_minutes": 120,
+                "description": "Plot.",
+                "poster_url": "https://posters.example/m1.jpg",
+                "trailer_url": None,
+                "genres": "Drama,Comedy",
+                "original_title": "Film",
+                "rating": "G",
+                "origin_countries": None,
+            }
+        ],
+        total=3,
+    )
+    request = ScreeningMovieReader.CinemaMoviesRequest(
+        "c1",
+        datetime(2026, 11, 1, tzinfo=UTC),
+        datetime(2026, 11, 2, tzinfo=UTC),
+        1,
+        24,
+    )
+
+    result = await PostgresScreeningMovieReader(gateway).find_by_cinema(request)
+
+    gateway.find_by_cinema.assert_awaited_once_with(request)
+    assert result.total == 3
+    assert result.items == [
+        ScreeningMovieReader.CinemaMovieData(
+            id="m1",
+            title="Movie",
+            release_year=2026,
+            directors=("Director One", "Director Two"),
+            cast=("Actor One",),
+            duration_minutes=120,
+            description="Plot.",
+            poster_url="https://posters.example/m1.jpg",
+            trailer_url=None,
+            genres=("Drama", "Comedy"),
+            original_title="Film",
+            rating="G",
+            origin_countries=None,
+        )
+    ]

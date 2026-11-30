@@ -61,18 +61,6 @@ class PostgresMovieRepository(MovieRepository):
         data = await self._gateway.find_by_tmdb_id(tmdb_id)
         return to_movie(data) if data is not None else None
 
-    async def find_by_id(self, movie_id: MovieId) -> Movie | None:
-        """Retrieve a movie by ID.
-
-        Args:
-            movie_id: The unique identifier of the movie.
-
-        Returns:
-            The matching movie entity, or None if not found.
-        """
-        data = await self._gateway.find_by_id(movie_id=str(movie_id))
-        return to_movie(data) if data is not None else None
-
     async def find_by_ids(self, movie_ids: list[MovieId]) -> list[Movie]:
         """Retrieve movies by a list of unique identifiers.
 
