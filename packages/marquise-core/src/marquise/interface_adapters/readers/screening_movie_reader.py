@@ -7,7 +7,10 @@ from marquise.application.readers.screening_movie_reader import ScreeningMovieRe
 from marquise.interface_adapters.gateways.screening_movie_reader import (
     ScreeningMovieReadGateway,
 )
-from marquise.interface_adapters.mappers import to_screening_data
+from marquise.interface_adapters.mappers import (
+    to_cinema_movie_data,
+    to_screening_data,
+)
 
 
 class PostgresScreeningMovieReader(ScreeningMovieReader):
@@ -49,3 +52,13 @@ class PostgresScreeningMovieReader(ScreeningMovieReader):
         """Map daily screening totals."""
         rows = await self._gateway.count_days(request)
         return [self.DayCount(row["day"], row["screenings"]) for row in rows]
+
+    async def find_by_cinema(
+        self, request: ScreeningMovieReader.CinemaMoviesRequest
+    ) -> Page[ScreeningMovieReader.CinemaMovieData]:
+        """Map one page of a cinema's movie rows."""
+        result = await self._gateway.find_by_cinema(request)
+        return Page(
+            items=[to_cinema_movie_data(row) for row in result.rows],
+            total=result.total,
+        )

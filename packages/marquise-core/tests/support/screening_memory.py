@@ -2,13 +2,12 @@
 
 from collections.abc import Callable
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC
 
 from marquise.application.exceptions.screening import ScreeningWriteConflictError
-from marquise.application.page import Page
 from marquise.application.repositories.screening_repository import ScreeningRepository
-from marquise.domain.entities import Movie, Screening
-from marquise.domain.value_objects import CinemaId, ScreeningId
+from marquise.domain.entities import Screening
+from marquise.domain.value_objects import ScreeningId
 
 
 class MemoryScreeningRepository(ScreeningRepository):
@@ -89,17 +88,6 @@ class MemoryScreeningRepository(ScreeningRepository):
     async def delete(self, screening_id: ScreeningId) -> bool:
         """Unused by import tests."""
         return self.rows.pop(screening_id, None) is not None
-
-    async def find_distinct_movies_by_cinema(
-        self,
-        cinema_id: CinemaId,
-        start_date: datetime,
-        end_date: datetime,
-        limit: int | None = None,
-        offset: int = 0,
-    ) -> Page[Movie]:
-        """Unused by import tests."""
-        raise NotImplementedError
 
 
 def _stored_fields(row: Screening) -> tuple:

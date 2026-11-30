@@ -172,22 +172,6 @@ class PostgresMovieGateway:
             )
         return dict(row) if row is not None else None
 
-    async def find_by_id(self, movie_id: str) -> dict | None:
-        """Find a movie by its ID.
-
-        Args:
-            movie_id: The unique identifier to look up.
-
-        Returns:
-            A dict representing the row, or None if not found.
-        """
-        async with self._pool.acquire() as conn:
-            row = await conn.fetchrow(
-                f"SELECT {_COLUMNS} FROM {self._table} WHERE id = $1",
-                movie_id,
-            )
-        return dict(row) if row is not None else None
-
     async def find_by_ids(self, movie_ids: list[str]) -> list[dict]:
         """Find movies by a list of IDs.
 

@@ -349,3 +349,86 @@ async def test_day_counts_apply_the_listing_filters(db_pool: asyncpg.Pool) -> No
 
     assert included == [{"day": date(2026, 11, 5), "screenings": 3}]
     assert negated == [{"day": date(2026, 11, 5), "screenings": 1}]
+
+
+async def _seed_cinema_movies(db_pool: asyncpg.Pool) -> None:
+    """Seed two cinemas, three movies and screenings in and out of June 2026."""
+    async with db_pool.acquire() as conn:
+        await conn.execute("""INSERT INTO "marquise-test".cinemas(id,name)
+                              VALUES ('c1','Cinema One'),('c2','Cinema Two')""")
+        await conn.execute(
+            """INSERT INTO "marquise-test".movies(id,title,directors,genres)
+               VALUES ('m1','Charlie','Director One,Director Two','Drama'),
+                      ('m2','Alpha',NULL,NULL),('m3','Bravo',NULL,NULL),
+                      ('m4','Elsewhere',NULL,NULL),('m5','Later',NULL,NULL)"""
+        )
+        await conn.executemany(
+            """INSERT INTO "marquise-test".screenings(id,movie_id,cinema_id,showtime)
+               VALUES($1,$2,$3,$4)""",
+            [
+                ("s1", "m1", "c1", datetime(2026, 6, 7, 19)),
+                ("s2", "m1", "c1", datetime(2026, 6, 8, 20)),
+                ("s3", "m2", "c1", datetime(2026, 6, 30, 23, 59, 59)),
+                ("s4", "m3", "c1", datetime(2026, 6, 1)),
+                ("s5", "m4", "c2", datetime(2026, 6, 7, 19)),
+                ("s6", "m5", "c1", datetime(2026, 7, 1)),
+            ],
+        )
+
+
+def _cinema_movies_request(
+    cinema_id: str, page: int, size: int
+) -> ScreeningMovieReader.CinemaMoviesRequest:
+    """Ask for one cinema's movies screening in June 2026."""
+    return ScreeningMovieReader.CinemaMoviesRequest(
+        cinema_id=cinema_id,
+        start=datetime(2026, 6, 1, tzinfo=UTC),
+        end=datetime(2026, 6, 30, 23, 59, 59, tzinfo=UTC),
+        page=page,
+        size=size,
+    )
+
+
+@pytest.mark.asyncio
+async def test_cinema_movies_are_distinct_title_ordered_and_bounded(
+    db_pool: asyncpg.Pool,
+) -> None:
+    """Each movie appears once; other cinemas and out-of-range shows are excluded."""
+    await _seed_cinema_movies(db_pool)
+    reader = PostgresScreeningMovieReader(
+        PostgresScreeningMovieReadGateway(db_pool, "marquise-test")
+    )
+
+    page = await reader.find_by_cinema(_cinema_movies_request("c1", 1, 24))
+
+    assert page.total == 3
+    assert [movie.title for movie in page.items] == ["Alpha", "Bravo", "Charlie"]
+    assert page.items[2].directors == ("Director One", "Director Two")
+    assert page.items[2].genres == ("Drama",)
+
+
+@pytest.mark.asyncio
+async def test_cinema_movies_paginate_while_total_counts_all(
+    db_pool: asyncpg.Pool,
+) -> None:
+    """Page 2 of size 2 returns the third title, with the full distinct total."""
+    await _seed_cinema_movies(db_pool)
+    gateway = PostgresScreeningMovieReadGateway(db_pool, "marquise-test")
+
+    page = await gateway.find_by_cinema(_cinema_movies_request("c1", 2, 2))
+
+    assert page.total == 3
+    assert [row["title"] for row in page.rows] == ["Charlie"]
+
+
+@pytest.mark.asyncio
+async def test_cinema_movies_empty_when_nothing_matches(
+    db_pool: asyncpg.Pool,
+) -> None:
+    """A cinema with no screening in range returns an empty page."""
+    gateway = PostgresScreeningMovieReadGateway(db_pool, "marquise-test")
+
+    page = await gateway.find_by_cinema(_cinema_movies_request("c-none", 1, 24))
+
+    assert page.rows == []
+    assert page.total == 0

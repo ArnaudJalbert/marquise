@@ -23,6 +23,9 @@ from marquise.infrastructure.postgres.gateways.movie_merge import (
 from marquise.infrastructure.postgres.gateways.movie_metadata import (
     PostgresMovieMetadataGateway,
 )
+from marquise.infrastructure.postgres.gateways.movie_reader import (
+    PostgresMovieReadGateway,
+)
 from marquise.infrastructure.postgres.gateways.screening import (
     PostgresScreeningGateway,
 )
@@ -45,6 +48,7 @@ from marquise.infrastructure.postgres.gateways.source_definition import (
         PostgresCinemaSourceAssignmentGateway,
         PostgresMovieGateway,
         PostgresMovieMergeGateway,
+        PostgresMovieReadGateway,
         PostgresMovieMetadataGateway,
         PostgresScreeningGateway,
         PostgresScreeningMovieReadGateway,

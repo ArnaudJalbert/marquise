@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from datetime import datetime
 
-from marquise.application.page import Page
-from marquise.domain.entities import Movie, Screening
-from marquise.domain.value_objects import CinemaId, ScreeningId
+from marquise.domain.entities import Screening
+from marquise.domain.value_objects import ScreeningId
 
 
 class ScreeningRepository(ABC):
@@ -98,32 +96,5 @@ class ScreeningRepository(ABC):
         Returns:
             True if a screening was deleted, False if no screening with that
             ID exists.
-        """
-        ...
-
-    @abstractmethod
-    async def find_distinct_movies_by_cinema(
-        self,
-        cinema_id: CinemaId,
-        start_date: datetime,
-        end_date: datetime,
-        limit: int | None = None,
-        offset: int = 0,
-    ) -> Page[Movie]:
-        """Find distinct movies with a screening at a cinema in a date range.
-
-        Args:
-            cinema_id: The cinema to filter by.
-            start_date: Start of the showtime range (inclusive).
-            end_date: End of the showtime range (inclusive).
-            limit: Max number of movies to return. If None, all matching
-                movies are returned unbounded.
-            offset: Number of matching movies to skip before returning
-                results.
-
-        Returns:
-            A ``Page[Movie]`` with the matching movies and the total count of
-            distinct movies matching the cinema and date range, ignoring
-            ``limit``/``offset``.
         """
         ...

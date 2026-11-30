@@ -9,8 +9,8 @@ from fastapi_cache.decorator import cache
 from fastapi_pagination import Page, Params
 
 from marquise import (
+    GetMovieQuery,
     GetMovieScreeningsQuery,
-    GetMovieUseCase,
     ListMoviesUseCase,
     MarquiseFactory,
 )
@@ -81,8 +81,8 @@ async def get_movie(
     factory: MarquiseFactory = Depends(get_factory),
 ) -> MovieResponse:
     """Retrieve a single movie by its ID."""
-    output = await factory.movies.get_movie_use_case.execute(
-        GetMovieUseCase.InputData(movie_id=movie_id)
+    output = await factory.movies.get_movie_query.execute(
+        GetMovieQuery.InputData(movie_id=movie_id)
     )
     return MovieResponse.model_validate(output)
 
