@@ -11,7 +11,21 @@ import pytest
 from marquise.application.sources import MovieEnrichmentData, ShowtimeRow
 from marquise.domain.entities import Cinema
 from marquise.domain.value_objects import CinemaId
-from marquise.interface_adapters.gateways.showtime_source import ShowtimeSource
+from marquise.interface_adapters.gateways.cinemacinema_scraper import (
+    CinemaCinemaScraper,
+)
+from marquise.interface_adapters.gateways.cinemamoderne_scraper import (
+    CinemaModerneScraper,
+)
+from marquise.interface_adapters.gateways.cinemapublic_scraper import (
+    CinemaPublicScraper,
+)
+from marquise.interface_adapters.gateways.cinematheque_scraper import (
+    CinemathequeScraper,
+)
+from marquise.interface_adapters.gateways.cineplex_scraper import CineplexScraper
+from marquise.interface_adapters.gateways.cinestarz_scraper import CineStarzScraper
+from marquise.interface_adapters.gateways.outremont_scraper import OutremontScraper
 from marquise.interface_adapters.sources.base import SourceAdapter
 from marquise.interface_adapters.sources.cinemacinema import CinemaCinemaAdapter
 from marquise.interface_adapters.sources.cinemamoderne import CinemaModerneAdapter
@@ -21,26 +35,26 @@ from marquise.interface_adapters.sources.cineplex import CineplexAdapter
 from marquise.interface_adapters.sources.cinestarz import CineStarzAdapter
 from marquise.interface_adapters.sources.outremont import OutremontAdapter
 
-_ADAPTERS: list[tuple[Callable[[ShowtimeSource], SourceAdapter], str]] = [
-    (CinemaCinemaAdapter, "Cinéma Beaubien"),
-    (CinemaModerneAdapter, "Cinéma Moderne"),
-    (CinemaPublicAdapter, "Cinéma Public"),
-    (CinemathequeAdapter, "Cinémathèque québécoise"),
-    (CineplexAdapter, "Cinéma Banque Scotia Montréal"),
-    (CineStarzAdapter, "Ciné Starz Côte-des-Neiges"),
-    (OutremontAdapter, "Théâtre Outremont"),
+_ADAPTERS: list[tuple[Callable[..., SourceAdapter], type, str]] = [
+    (CinemaCinemaAdapter, CinemaCinemaScraper, "Cinéma Beaubien"),
+    (CinemaModerneAdapter, CinemaModerneScraper, "Cinéma Moderne"),
+    (CinemaPublicAdapter, CinemaPublicScraper, "Cinéma Public"),
+    (CinemathequeAdapter, CinemathequeScraper, "Cinémathèque québécoise"),
+    (CineplexAdapter, CineplexScraper, "Cinéma Banque Scotia Montréal"),
+    (CineStarzAdapter, CineStarzScraper, "Ciné Starz Côte-des-Neiges"),
+    (OutremontAdapter, OutremontScraper, "Théâtre Outremont"),
 ]
 _START = datetime(2026, 6, 7, tzinfo=UTC)
 _END = datetime(2026, 6, 7, 23, 59, 59, tzinfo=UTC)
 
 
-@pytest.mark.parametrize(("adapter_type", "cinema_name"), _ADAPTERS)
+@pytest.mark.parametrize(("adapter_type", "scraper_type", "cinema_name"), _ADAPTERS)
 @pytest.mark.asyncio
 async def test_fetch_showtimes_returns_typed_rows_and_skips_incomplete_ones(
-    adapter_type: Callable[[ShowtimeSource], SourceAdapter], cinema_name: str
+    adapter_type: Callable[..., SourceAdapter], scraper_type: type, cinema_name: str
 ) -> None:
     """A scraper row becomes a ShowtimeRow; rows lacking a showtime or title drop."""
-    source = create_autospec(ShowtimeSource, instance=True)
+    source = create_autospec(scraper_type, instance=True)
     source.fetch_showtimes.return_value = [
         {
             "movie_title": "Movie A",
@@ -78,13 +92,13 @@ async def test_fetch_showtimes_returns_typed_rows_and_skips_incomplete_ones(
     ]
 
 
-@pytest.mark.parametrize(("adapter_type", "cinema_name"), _ADAPTERS)
+@pytest.mark.parametrize(("adapter_type", "scraper_type", "cinema_name"), _ADAPTERS)
 @pytest.mark.asyncio
 async def test_fetch_movie_detail_returns_typed_enrichment(
-    adapter_type: Callable[[ShowtimeSource], SourceAdapter], cinema_name: str
+    adapter_type: Callable[..., SourceAdapter], scraper_type: type, cinema_name: str
 ) -> None:
     """A scraper detail dict becomes MovieEnrichmentData with tuple lists."""
-    source = create_autospec(ShowtimeSource, instance=True)
+    source = create_autospec(scraper_type, instance=True)
     source.fetch_movie_detail.return_value = {
         "description": "A film",
         "directors": [" Agnès Varda ", ""],
@@ -119,15 +133,16 @@ async def test_fetch_movie_detail_returns_typed_enrichment(
 
 
 @pytest.mark.parametrize("raw_detail", [None, {}])
-@pytest.mark.parametrize(("adapter_type", "cinema_name"), _ADAPTERS)
+@pytest.mark.parametrize(("adapter_type", "scraper_type", "cinema_name"), _ADAPTERS)
 @pytest.mark.asyncio
 async def test_fetch_movie_detail_returns_none_without_detail(
-    adapter_type: Callable[[ShowtimeSource], SourceAdapter],
+    adapter_type: Callable[..., SourceAdapter],
+    scraper_type: type,
     cinema_name: str,
     raw_detail: dict[str, str] | None,
 ) -> None:
     """A scraper that finds no detail yields None."""
-    source = create_autospec(ShowtimeSource, instance=True)
+    source = create_autospec(scraper_type, instance=True)
     source.fetch_movie_detail.return_value = raw_detail
 
     assert await adapter_type(source).fetch_movie_detail("film-id") is None

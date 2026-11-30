@@ -14,8 +14,8 @@ from marquise.application.repositories import (
 )
 from marquise.domain.entities import Cinema, CinemaSourceAssignment, SourceDefinition
 from marquise.domain.value_objects import CinemaId, SourceName
-from marquise.interface_adapters.gateways.showtime_source import (
-    ShowtimeSource,
+from marquise.interface_adapters.gateways.cinematheque_scraper import (
+    CinemathequeScraper,
 )
 from marquise.interface_adapters.sources.cinematheque import (
     CinemathequeAdapter,
@@ -31,7 +31,7 @@ async def test_source_evidence_reaches_structured_import_without_changing_screen
     available: bool,
 ) -> None:
     """Recovered facts and source-only fallback retain screening data."""
-    gateway = create_autospec(ShowtimeSource, instance=True)
+    gateway = create_autospec(CinemathequeScraper, instance=True)
     title = "Carrie (VOSTF)"
     identifier = "2026-10-30|242894996"
     ticket = "https://omniwebticketing6.com/cinematheque/?film=242894996&perfix=14321"

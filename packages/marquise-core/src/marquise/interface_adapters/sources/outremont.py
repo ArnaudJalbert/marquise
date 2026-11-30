@@ -11,9 +11,7 @@ from datetime import datetime
 
 from marquise.application.sources import MovieEnrichmentData, ShowtimeRow
 from marquise.domain.entities import Cinema
-from marquise.interface_adapters.gateways.showtime_source import (
-    ShowtimeSource,
-)
+from marquise.interface_adapters.gateways.outremont_scraper import OutremontScraper
 from marquise.interface_adapters.sources.showtime_parser import (
     to_movie_enrichment,
     to_showtime_rows,
@@ -29,7 +27,7 @@ class OutremontAdapter:
         The ``OutremontSource`` instance to delegate to (injected).
     """
 
-    def __init__(self, source: ShowtimeSource) -> None:
+    def __init__(self, source: OutremontScraper) -> None:
         self._source = source
 
     async def fetch_showtimes(
