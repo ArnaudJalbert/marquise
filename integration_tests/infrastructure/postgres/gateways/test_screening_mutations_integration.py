@@ -249,8 +249,8 @@ async def test_delete_cleans_only_its_orphan_movie(
     deleted = await screening_gateway.delete("scr-mutation")
     assert deleted is True
     assert await screening_gateway.find_by_id("scr-mutation") is None
-    assert bool(await movie_gateway.find_by_ids(["mov-old"])) == keep_other
-    assert await movie_gateway.find_by_ids(["mov-new"]) != []
+    assert await movie_gateway.exists_by_id("mov-old") == keep_other
+    assert await movie_gateway.exists_by_id("mov-new")
     assert await gateway.find_by_id("cin-old") is not None
     if keep_other:
         assert await screening_gateway.find_by_id("scr-other") is not None
@@ -277,7 +277,7 @@ async def test_concurrent_last_screening_deletes_clean_parent(
         ),
         timeout=5,
     )
-    assert await movie_gateway.find_by_ids(["mov-old"]) == []
+    assert not await movie_gateway.exists_by_id("mov-old")
     assert await screening_gateway.find_by_id("scr-other") is None
 
 
@@ -332,7 +332,7 @@ async def test_delete_waits_for_inflight_fk_insert_and_preserves_it(
         if deletion is not None and not deletion.done():
             deletion.cancel()
             await asyncio.gather(deletion, return_exceptions=True)
-    assert await movie_gateway.find_by_ids(["mov-old"]) != []
+    assert await movie_gateway.exists_by_id("mov-old")
     assert await screening_gateway.find_by_id("scr-inflight") is not None
     assert await screening_gateway.find_by_id("scr-mutation") is None
 
@@ -364,7 +364,7 @@ async def test_orphan_cleanup_failure_rolls_back_screening_delete(
         with pytest.raises(asyncpg.RaiseError, match="cleanup rejected"):
             await screening_gateway.delete("scr-mutation")
         assert await screening_gateway.find_by_id("scr-mutation") is not None
-        assert await movie_gateway.find_by_ids(["mov-old"]) != []
+        assert await movie_gateway.exists_by_id("mov-old")
     finally:
         async with db_pool.acquire() as conn:
             await conn.execute(
@@ -389,5 +389,5 @@ async def test_delete_uses_actual_reparented_movie(
         fields=frozenset({"movie_id"}),
     )
     await screening_gateway.delete("scr-mutation")
-    assert await movie_gateway.find_by_ids(["mov-new"]) == []
-    assert await movie_gateway.find_by_ids(["mov-old"]) != []
+    assert not await movie_gateway.exists_by_id("mov-new")
+    assert await movie_gateway.exists_by_id("mov-old")

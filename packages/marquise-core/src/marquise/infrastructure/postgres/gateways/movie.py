@@ -7,7 +7,6 @@ from asyncpg.exceptions import UniqueViolationError
 
 from marquise.interface_adapters.gateways.base import (
     GatewayError,
-    GatewayPage,
 )
 
 _COLUMNS = (
@@ -172,23 +171,6 @@ class PostgresMovieGateway:
             )
         return dict(row) if row is not None else None
 
-    async def find_by_ids(self, movie_ids: list[str]) -> list[dict]:
-        """Find movies by a list of IDs.
-
-        Args:
-            movie_ids: The unique identifiers to look up.
-
-        Returns:
-            A dict per matching row. IDs with no matching row are silently
-            omitted — the returned list may be shorter than ``movie_ids``.
-        """
-        async with self._pool.acquire() as conn:
-            rows = await conn.fetch(
-                f"SELECT {_COLUMNS} FROM {self._table} WHERE id = ANY($1)",
-                movie_ids,
-            )
-        return [dict(r) for r in rows]
-
     async def find_by_title(self, title: str) -> dict | None:
         """Find a movie by title, case-insensitively.
 
@@ -238,65 +220,3 @@ class PostgresMovieGateway:
                 movie_id,
             )
         return bool(result)
-
-    async def find_all(
-        self,
-        title_filter: str | None = None,
-        limit: int | None = None,
-        offset: int = 0,
-    ) -> GatewayPage:
-        """Retrieve movies, optionally filtered by title and paginated.
-
-        Args:
-            title_filter: An optional substring to match against movie
-                titles (case-insensitive). If None, all movies are returned.
-            limit: Max number of rows to return. If None, all matching rows
-                are returned unbounded (no ``LIMIT`` clause is applied).
-            offset: Number of matching rows to skip before returning results.
-
-        Returns:
-            A ``GatewayPage`` with the matching rows (as dicts) and the total
-            count of rows matching ``title_filter``, ignoring ``limit``/
-            ``offset``.
-        """
-        where_clause = "WHERE LOWER(title) LIKE LOWER($1)" if title_filter else ""
-        params: list = [f"%{title_filter}%"] if title_filter else []
-
-        async with self._pool.acquire() as conn:
-            if limit is None:
-                rows = await conn.fetch(
-                    f"""
-                    SELECT {_COLUMNS} FROM {self._table}
-                    {where_clause}
-                    ORDER BY title
-                    """,
-                    *params,
-                )
-                return GatewayPage(rows=[dict(r) for r in rows], total=len(rows))
-
-            limit_param = len(params) + 1
-            offset_param = len(params) + 2
-            rows = await conn.fetch(
-                f"""
-                SELECT {_COLUMNS}, COUNT(*) OVER() AS __total
-                FROM {self._table}
-                {where_clause}
-                ORDER BY title
-                LIMIT ${limit_param} OFFSET ${offset_param}
-                """,
-                *params,
-                limit,
-                offset,
-            )
-            if not rows:
-                total = await conn.fetchval(
-                    f"SELECT COUNT(*) FROM {self._table} {where_clause}",
-                    *params,
-                )
-                return GatewayPage(rows=[], total=total)
-
-            total = rows[0]["__total"]
-            result_rows = [dict(r) for r in rows]
-            for row in result_rows:
-                row.pop("__total")
-        return GatewayPage(rows=result_rows, total=total)

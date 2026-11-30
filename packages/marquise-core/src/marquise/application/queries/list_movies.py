@@ -1,20 +1,21 @@
-"""List movies use case."""
+"""List movies query."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from marquise.application.exceptions import TooManyMovieIdsError
 from marquise.application.page import calculate_page_offset
-from marquise.application.repositories import MovieRepository
-from marquise.domain.entities import Movie
-from marquise.domain.value_objects import MovieId
+from marquise.application.readers import MovieReader
+
+logger = logging.getLogger(__name__)
 
 MAX_MOVIE_IDS = 100
 
 
-class ListMoviesUseCase:
-    """Use case for listing movies, optionally filtered by title or by IDs."""
+class ListMoviesQuery:
+    """Query movies, optionally filtered by title or fetched in bulk by IDs."""
 
     @dataclass(frozen=True, slots=True)
     class InputData:
@@ -103,17 +104,6 @@ class ListMoviesUseCase:
         tmdb_rating: float | None = None
         tmdb_vote_count: int | None = None
 
-        def __post_init__(self) -> None:
-            """Validate movie data.
-
-            Raises:
-                ValueError: If id or title is empty.
-            """
-            if not self.id.strip():
-                raise ValueError("id must not be empty")
-            if not self.title.strip():
-                raise ValueError("title must not be empty")
-
     @dataclass(frozen=True, slots=True)
     class OutputData:
         """Output data containing the list of movies.
@@ -124,25 +114,16 @@ class ListMoviesUseCase:
                 limit/offset.
         """
 
-        movies: list[ListMoviesUseCase.MovieData]
+        movies: list[ListMoviesQuery.MovieData]
         total: int
 
-        def __post_init__(self) -> None:
-            """Validate output data.
-
-            Raises:
-                ValueError: If total is negative.
-            """
-            if self.total < 0:
-                raise ValueError("total must not be negative")
-
-    def __init__(self, movie_repository: MovieRepository) -> None:
-        """Initialize the use case.
+    def __init__(self, movie_reader: MovieReader) -> None:
+        """Initialize the query.
 
         Args:
-            movie_repository: A repository for querying movies.
+            movie_reader: A reader for movie display data.
         """
-        self.movie_repository = movie_repository
+        self._movie_reader = movie_reader
 
     async def execute(self, input_data: InputData) -> OutputData:
         """List movies, optionally filtered by title/ids and paginated.
@@ -156,37 +137,39 @@ class ListMoviesUseCase:
             total count.
         """
         if input_data.ids is not None:
-            movies = await self.movie_repository.find_by_ids(
-                [MovieId(value=movie_id) for movie_id in input_data.ids]
-            )
-            if input_data.title is not None:
-                needle = input_data.title.lower()
-                movies = [m for m in movies if needle in m.title.lower()]
-            movie_data = [self._to_movie_data(m) for m in movies]
-            return self.OutputData(movies=movie_data, total=len(movie_data))
+            movies = await self._find_by_ids(input_data.ids, input_data.title)
+            logger.debug("Listed %d movies by id", len(movies))
+            return self.OutputData(movies=movies, total=len(movies))
 
-        page = await self.movie_repository.find_all(
+        page = await self._movie_reader.search(
             title_filter=input_data.title,
             limit=input_data.size,
             offset=calculate_page_offset(input_data.page, input_data.size),
         )
+        movies = [self._to_movie_data(movie) for movie in page.items]
+        logger.debug(
+            "Listed %d of %d movies on page %d (size %d, title filter: %s)",
+            len(movies),
+            page.total,
+            input_data.page,
+            input_data.size,
+            input_data.title is not None,
+        )
+        return self.OutputData(movies=movies, total=page.total)
 
-        movie_data = [self._to_movie_data(m) for m in page.items]
-
-        return self.OutputData(movies=movie_data, total=page.total)
+    async def _find_by_ids(
+        self, movie_ids: tuple[str, ...], title: str | None
+    ) -> list[ListMoviesQuery.MovieData]:
+        movies = await self._movie_reader.find_by_ids(list(movie_ids))
+        if title is not None:
+            needle = title.lower()
+            movies = [movie for movie in movies if needle in movie.title.lower()]
+        return [self._to_movie_data(movie) for movie in movies]
 
     @staticmethod
-    def _to_movie_data(movie: Movie) -> ListMoviesUseCase.MovieData:
-        """Map a Movie domain entity to this use case's MovieData output.
-
-        Args:
-            movie: The domain entity to map.
-
-        Returns:
-            The mapped MovieData.
-        """
-        return ListMoviesUseCase.MovieData(
-            id=str(movie.id),
+    def _to_movie_data(movie: MovieReader.MovieData) -> ListMoviesQuery.MovieData:
+        return ListMoviesQuery.MovieData(
+            id=movie.id,
             title=movie.title,
             release_year=movie.release_year,
             directors=movie.directors,

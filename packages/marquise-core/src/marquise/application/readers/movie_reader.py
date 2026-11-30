@@ -5,6 +5,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from marquise.application.page import Page
+
 
 class MovieReader(ABC):
     """Read movie display data without constructing domain entities."""
@@ -32,4 +34,19 @@ class MovieReader(ABC):
     @abstractmethod
     async def find_by_id(self, movie_id: str) -> MovieData | None:
         """Return one movie projection, or None when its ID is missing."""
+        ...
+
+    @abstractmethod
+    async def find_by_ids(self, movie_ids: list[str]) -> list[MovieData]:
+        """Return the projections for the given IDs, omitting missing IDs."""
+        ...
+
+    @abstractmethod
+    async def search(
+        self, title_filter: str | None, limit: int, offset: int
+    ) -> Page[MovieReader.MovieData]:
+        """Return one page of movies ordered by title, plus the true total.
+
+        A title filter matches a case-insensitive substring of the title.
+        """
         ...
