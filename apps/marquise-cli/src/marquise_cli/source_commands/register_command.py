@@ -10,7 +10,7 @@ import questionary
 from rich.table import Table
 
 from marquise import (
-    CreateSourceUseCase,
+    CreateSourceCommand,
     ListRegistrySourcesQuery,
     ListSourcesQuery,
     MarquiseFactory,
@@ -96,23 +96,23 @@ async def _create_source_or_exit(
 
 def _source_input(
     factory: MarquiseFactory, source_name: str, details: tuple[str, str | None]
-) -> CreateSourceUseCase.InputData:
+) -> CreateSourceCommand.InputData:
     """Build validated source input from prompt answers."""
     display_name, description = details
-    return factory.sources.create_source_use_case.InputData(
+    return factory.sources.create_source_command.InputData(
         name=source_name, display_name=display_name, description=description
     )
 
 
 async def _create_source(
-    factory: MarquiseFactory, input_data: CreateSourceUseCase.InputData
+    factory: MarquiseFactory, input_data: CreateSourceCommand.InputData
 ) -> None:
     """Create one source and report its successful registration."""
     result = await run_spinner(
-        factory.sources.create_source_use_case.execute(input_data),
+        factory.sources.create_source_command.execute(input_data),
         description=f"Registering {input_data.name}...",
     )
-    print(f"  Created: {result.name}")
+    print(f"  Created: {result.source_name}")
 
 
 def _exit_failed(error: Exception) -> NoReturn:
