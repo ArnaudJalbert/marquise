@@ -7,11 +7,15 @@ by ``CinemaCinemaSource``, then delegates scraping.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
+from marquise.application.sources import MovieEnrichmentData, ShowtimeRow
 from marquise.domain.entities import Cinema
 from marquise.interface_adapters.gateways.showtime_source import (
     ShowtimeSource,
+)
+from marquise.interface_adapters.sources.showtime_parser import (
+    to_movie_enrichment,
+    to_showtime_rows,
 )
 
 _CINEMA_NAME_MAPPINGS: dict[str, str] = {
@@ -42,7 +46,7 @@ class CinemaCinemaAdapter:
         cinema: Cinema,
         start_date: datetime,
         end_date: datetime,
-    ) -> list[dict[str, Any]]:
+    ) -> list[ShowtimeRow]:
         """Fetch showtimes for a cinema from CinemaCinema.
 
         Args:
@@ -51,25 +55,27 @@ class CinemaCinemaAdapter:
             end_date: End of date range (inclusive).
 
         Returns:
-            A list of raw screening dicts.
+            The listed showtimes as ``ShowtimeRow``s.
         """
         venue = _CINEMA_NAME_MAPPINGS.get(cinema.name, cinema.name)
-        return await self._source.fetch_showtimes(
+        raw_rows = await self._source.fetch_showtimes(
             cinema_name=venue,
             start_date=start_date,
             end_date=end_date,
         )
+        return to_showtime_rows(raw_rows)
 
     async def fetch_movie_detail(
         self,
         identifier: str,
-    ) -> dict[str, Any] | None:
+    ) -> MovieEnrichmentData | None:
         """Fetch enriched movie metadata from CinemaCinema.
 
         Args:
             identifier: The film slug (e.g. ``"salo-or-the-120-days-of-sodom-1958"``).
 
         Returns:
-            A raw dict of movie metadata, or ``None``.
+            The movie enrichment, or ``None`` when the source has none.
         """
-        return await self._source.fetch_movie_detail(slug=identifier)
+        raw_detail = await self._source.fetch_movie_detail(slug=identifier)
+        return to_movie_enrichment(raw_detail) if raw_detail else None

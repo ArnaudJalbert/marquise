@@ -7,6 +7,7 @@ from unittest.mock import create_autospec
 
 import pytest
 
+from marquise.application.sources import MovieEnrichmentData
 from marquise.domain.entities import Cinema
 from marquise.domain.value_objects import CinemaId
 from marquise.interface_adapters.gateways.showtime_source import (
@@ -67,7 +68,7 @@ async def test_fetch_movie_detail_delegates_to_source() -> None:
         "https://cinestarz.ca/movie/CotedesNeiges/MOVIE"
     )
 
-    assert result == {"description": "Story"}
+    assert result == MovieEnrichmentData(description="Story")
     source.fetch_movie_detail.assert_awaited_once_with(
         identifier="https://cinestarz.ca/movie/CotedesNeiges/MOVIE"
     )

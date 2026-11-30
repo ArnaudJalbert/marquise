@@ -47,16 +47,21 @@ from marquise.application.queries.fetch_screenings_from_source import (
     FetchScreeningsFromSourceQuery,
 )
 from marquise.application.queries.get_cinema import GetCinemaQuery
+from marquise.application.queries.get_cinema_movies import GetCinemaMoviesQuery
 from marquise.application.queries.get_cinema_screenings import (
     GetCinemaScreeningsQuery,
 )
 from marquise.application.queries.get_cinema_source import GetCinemaSourceQuery
+from marquise.application.queries.get_movie import GetMovieQuery
 from marquise.application.queries.get_movie_screenings import GetMovieScreeningsQuery
 from marquise.application.queries.get_screening import GetScreeningQuery
 from marquise.application.queries.list_cinema_source_assignments import (
     ListCinemaSourceAssignmentsQuery,
 )
 from marquise.application.queries.list_cinemas import ListCinemasQuery
+from marquise.application.queries.list_registry_sources import (
+    ListRegistrySourcesQuery,
+)
 from marquise.application.queries.list_sources import ListSourcesQuery
 from marquise.application.queries.search_screenings import SearchScreeningsQuery
 from marquise.application.use_cases.assign_source import AssignSourceUseCase
@@ -65,13 +70,8 @@ from marquise.application.use_cases.create_screenings import CreateScreeningsCom
 from marquise.application.use_cases.create_source import CreateSourceUseCase
 from marquise.application.use_cases.delete_cinema import DeleteCinemaUseCase
 from marquise.application.use_cases.delete_source import DeleteSourceUseCase
-from marquise.application.use_cases.get_cinema_movies import GetCinemaMoviesUseCase
-from marquise.application.use_cases.get_movie import GetMovieUseCase
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.application.use_cases.list_movies import ListMoviesUseCase
-from marquise.application.use_cases.list_registry_sources import (
-    ListRegistrySourcesUseCase,
-)
 from marquise.application.use_cases.merge_movies import MergeMoviesUseCase
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
 from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
@@ -119,18 +119,18 @@ __all__ = [
     "DeleteCinemaUseCase",
     "DeleteSourceUseCase",
     "FetchScreeningsFromSourceQuery",
-    "GetCinemaMoviesUseCase",
+    "GetCinemaMoviesQuery",
     "GetCinemaQuery",
     "GetCinemaScreeningsQuery",
     "GetCinemaSourceQuery",
+    "GetMovieQuery",
     "GetMovieScreeningsQuery",
-    "GetMovieUseCase",
     "GetScreeningQuery",
     "create_factory_session",
     "ListCinemaSourceAssignmentsQuery",
     "ListCinemasQuery",
     "ListMoviesUseCase",
-    "ListRegistrySourcesUseCase",
+    "ListRegistrySourcesQuery",
     "ListSourcesQuery",
     "MarquiseFactory",
     "CinemaUseCases",

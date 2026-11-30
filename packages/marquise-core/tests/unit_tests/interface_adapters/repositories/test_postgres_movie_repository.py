@@ -136,33 +136,6 @@ async def test_find_by_tmdb_id_missing() -> None:
 
 
 @pytest.mark.asyncio
-async def test_find_by_id(gateway_dict: dict) -> None:
-    """Test find_by_id returns entity when found."""
-    mock_gateway = create_autospec(MovieGateway, instance=True)
-    mock_gateway.find_by_id.return_value = gateway_dict
-
-    repo = PostgresMovieRepository(gateway=mock_gateway)
-    result = await repo.find_by_id(MovieId(value="mov-123"))
-
-    assert result is not None
-    assert result.id == MovieId(value="mov-123")
-    assert result.title == "Inception"
-    mock_gateway.find_by_id.assert_awaited_once_with(movie_id="mov-123")
-
-
-@pytest.mark.asyncio
-async def test_find_by_id_missing() -> None:
-    """Test find_by_id returns None when not found."""
-    mock_gateway = create_autospec(MovieGateway, instance=True)
-    mock_gateway.find_by_id.return_value = None
-
-    repo = PostgresMovieRepository(gateway=mock_gateway)
-    result = await repo.find_by_id(MovieId(value="mov-999"))
-
-    assert result is None
-
-
-@pytest.mark.asyncio
 async def test_find_by_ids(gateway_dict: dict) -> None:
     """Test find_by_ids maps gateway rows to entities and passes plain ids."""
     mock_gateway = create_autospec(MovieGateway, instance=True)

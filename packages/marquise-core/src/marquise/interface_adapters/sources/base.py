@@ -1,10 +1,11 @@
-"""Protocol for source adapters that translate domain entities to source params."""
+"""Protocol for showtime adapters that the source registry looks up."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Protocol
 
+from marquise.application.sources import MovieEnrichmentData, ShowtimeRow
 from marquise.domain.entities import Cinema
 
 
@@ -13,7 +14,7 @@ class SourceAdapter(Protocol):
 
     Each adapter wraps a ``ShowtimeSource`` (infrastructure scraper) and
     translates ``Cinema`` domain entities into the source-specific
-    parameters.
+    parameters, then parses the scraper output into typed rows.
     """
 
     async def fetch_showtimes(
@@ -21,7 +22,7 @@ class SourceAdapter(Protocol):
         cinema: Cinema,
         start_date: datetime,
         end_date: datetime,
-    ) -> list[dict[str, Any]]:
+    ) -> list[ShowtimeRow]:
         """Fetch showtimes from the underlying source.
 
         Args:
@@ -30,14 +31,14 @@ class SourceAdapter(Protocol):
             end_date: End of the date range (inclusive).
 
         Returns:
-            A list of raw dicts representing screening rows.
+            The listed showtimes as ``ShowtimeRow``s.
         """
         ...
 
     async def fetch_movie_detail(
         self,
         identifier: str,
-    ) -> dict[str, Any] | None:
+    ) -> MovieEnrichmentData | None:
         """Fetch enriched movie metadata from the underlying source.
 
         Args:
@@ -45,6 +46,6 @@ class SourceAdapter(Protocol):
                 (e.g. a slug or a detail page URL).
 
         Returns:
-            A raw dict of movie metadata if found, or ``None``.
+            The movie enrichment if found, or ``None``.
         """
         ...

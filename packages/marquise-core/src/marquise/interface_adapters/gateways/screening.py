@@ -8,7 +8,6 @@ from typing import Protocol
 
 from marquise.interface_adapters.gateways.base import (
     GatewayError,
-    GatewayPage,
 )
 
 
@@ -153,31 +152,5 @@ class ScreeningGateway(Protocol):
 
         Returns:
             A dict representing the row, or None.
-        """
-        ...
-
-    async def find_distinct_movies_by_cinema(
-        self,
-        cinema_id: str,
-        start_date: datetime,
-        end_date: datetime,
-        limit: int | None = None,
-        offset: int = 0,
-    ) -> GatewayPage:
-        """Find distinct movies with a screening at a cinema in a date range.
-
-        Args:
-            cinema_id: The cinema to filter by.
-            start_date: Start of the showtime range (inclusive).
-            end_date: End of the showtime range (inclusive).
-            limit: Max number of movies to return. If None, all matching
-                movies are returned unbounded.
-            offset: Number of matching movies to skip before returning
-                results.
-
-        Returns:
-            A ``GatewayPage`` with the matching movie rows (plain movie
-            columns, not prefixed) and the total count of distinct movies
-            matching the cinema and date range, ignoring ``limit``/``offset``.
         """
         ...

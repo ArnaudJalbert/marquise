@@ -72,9 +72,9 @@ async def _delete_source(factory: MarquiseFactory, source_name: str) -> None:
 
 async def run_unregister_sources(factory: MarquiseFactory) -> None:
     """Select and remove persistent source definitions."""
-    registry_use_case = factory.sources.list_registry_sources_use_case
+    registry_query = factory.sources.list_registry_sources_query
     registry_response = await run_spinner(
-        registry_use_case.execute(registry_use_case.InputData()),
+        registry_query.execute(registry_query.InputData()),
         description="Fetching available sources...",
     )
     list_query = factory.sources.list_sources_query

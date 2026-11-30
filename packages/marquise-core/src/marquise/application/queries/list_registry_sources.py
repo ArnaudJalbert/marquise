@@ -1,4 +1,4 @@
-"""List registry sources use case.
+"""List registry sources query.
 
 Lists showtime source gateways registered in the code-level
 ``SourceRegistry``.
@@ -6,22 +6,20 @@ Lists showtime source gateways registered in the code-level
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
-from marquise.application.sources import (
-    SourceRegistry,
-)
+from marquise.application.sources import SourceRegistry
+
+logger = logging.getLogger(__name__)
 
 
-class ListRegistrySourcesUseCase:
-    """Use case for listing available source gateways from the registry."""
+class ListRegistrySourcesQuery:
+    """Query the source gateways available in the code-level registry."""
 
     @dataclass(frozen=True, slots=True)
     class InputData:
         """Input data for listing registry sources (no parameters)."""
-
-        def __post_init__(self) -> None:
-            """Validate input data (no-op, no parameters)."""
 
     @dataclass(frozen=True, slots=True)
     class SourceEntry:
@@ -42,18 +40,13 @@ class ListRegistrySourcesUseCase:
         """Output data containing the list of registry sources.
 
         Attributes:
-            sources: The list of sources available in the registry.
+            sources: The sources available in the registry, sorted by name.
         """
 
-        sources: list[ListRegistrySourcesUseCase.SourceEntry]
+        sources: list[ListRegistrySourcesQuery.SourceEntry]
 
     def __init__(self, registry: SourceRegistry) -> None:
-        """Initialize the use case.
-
-        Args:
-            registry: A ``SourceRegistry`` implementation for
-                querying available source gateways.
-        """
+        """Initialize with the registry of available source gateways."""
         self._registry = registry
 
     async def execute(self, input_data: InputData) -> OutputData:
@@ -63,8 +56,8 @@ class ListRegistrySourcesUseCase:
             input_data: The input data (no parameters).
 
         Returns:
-            The output data containing registry source entries.
+            The registry source entries, sorted by name.
         """
-        available = self._registry.list_available()
-        entries = [self.SourceEntry(name=name) for name in sorted(available)]
-        return self.OutputData(sources=entries)
+        names = sorted(self._registry.list_available())
+        logger.debug("Listed %d registry sources", len(names))
+        return self.OutputData(sources=[self.SourceEntry(name=name) for name in names])

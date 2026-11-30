@@ -21,18 +21,6 @@ class MovieRepository(ABC):
         ...
 
     @abstractmethod
-    async def find_by_id(self, movie_id: MovieId) -> Movie | None:
-        """Retrieve a movie by its unique identifier.
-
-        Args:
-            movie_id: The ID of the movie to find.
-
-        Returns:
-            The matching movie, or None if not found.
-        """
-        ...
-
-    @abstractmethod
     async def find_by_ids(self, movie_ids: list[MovieId]) -> list[Movie]:
         """Retrieve movies by a list of unique identifiers.
 
