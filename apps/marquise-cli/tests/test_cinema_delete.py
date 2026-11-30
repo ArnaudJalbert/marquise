@@ -7,30 +7,30 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from conftest import make_cinema_data, mock_use_case, patch_questionary
-from marquise import CinemaNotFoundError, DeleteCinemaUseCase, ListCinemasQuery
+from marquise import CinemaNotFoundError, DeleteCinemaCommand, ListCinemasQuery
 from marquise_cli.cinema_commands.delete_command import run_delete
 
 
 @pytest.fixture
-def mock_delete_use_case() -> MagicMock:
-    """Provide a mocked DeleteCinemaUseCase."""
-    return mock_use_case(DeleteCinemaUseCase)
+def mock_delete_command() -> MagicMock:
+    """Provide a mocked DeleteCinemaCommand."""
+    return mock_use_case(DeleteCinemaCommand)
 
 
 @pytest.mark.asyncio
 async def test_cinema_delete_success(
     mock_factory: MagicMock,
     mock_list_cinemas_query: MagicMock,
-    mock_delete_use_case: MagicMock,
+    mock_delete_command: MagicMock,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify cinema delete uses direct use-case execution after confirmation."""
+    """Verify cinema delete uses direct command execution after confirmation."""
     cinema = make_cinema_data()
     mock_list_cinemas_query.execute.return_value = ListCinemasQuery.OutputData(
         cinemas=[cinema], total=1
     )
     mock_factory.cinemas.list_cinemas_query = mock_list_cinemas_query
-    mock_factory.cinemas.delete_cinema_use_case = mock_delete_use_case
+    mock_factory.cinemas.delete_cinema_command = mock_delete_command
 
     with patch_questionary("marquise_cli.cinema_commands.delete_command") as mock_q:
         mock_q.select.return_value.ask_async = AsyncMock(return_value=cinema)
@@ -42,8 +42,8 @@ async def test_cinema_delete_success(
     mock_list_cinemas_query.execute.assert_awaited_once_with(
         ListCinemasQuery.InputData(page=1, size=100)
     )
-    mock_delete_use_case.execute.assert_awaited_once_with(
-        DeleteCinemaUseCase.InputData(cinema_id="cin-001")
+    mock_delete_command.execute.assert_awaited_once_with(
+        DeleteCinemaCommand.InputData(cinema_id="cin-001")
     )
 
 
@@ -51,7 +51,7 @@ async def test_cinema_delete_success(
 async def test_cinema_delete_name_mismatch(
     mock_factory: MagicMock,
     mock_list_cinemas_query: MagicMock,
-    mock_delete_use_case: MagicMock,
+    mock_delete_command: MagicMock,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Verify cinema delete aborts when confirmation name does not match."""
@@ -59,7 +59,7 @@ async def test_cinema_delete_name_mismatch(
         cinemas=[make_cinema_data()], total=1
     )
     mock_factory.cinemas.list_cinemas_query = mock_list_cinemas_query
-    mock_factory.cinemas.delete_cinema_use_case = mock_delete_use_case
+    mock_factory.cinemas.delete_cinema_command = mock_delete_command
 
     with (
         patch_questionary("marquise_cli.cinema_commands.delete_command") as mock_q,
@@ -73,14 +73,14 @@ async def test_cinema_delete_name_mismatch(
 
     captured = capsys.readouterr()
     assert 'Name mismatch: expected "Test Cinema", got "Wrong Name"' in captured.err
-    mock_delete_use_case.execute.assert_not_awaited()
+    mock_delete_command.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_cinema_delete_no_cinemas(
     mock_factory: MagicMock,
     mock_list_cinemas_query: MagicMock,
-    mock_delete_use_case: MagicMock,
+    mock_delete_command: MagicMock,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Verify cinema delete handles an empty cinema list."""
@@ -88,30 +88,30 @@ async def test_cinema_delete_no_cinemas(
         cinemas=[], total=0
     )
     mock_factory.cinemas.list_cinemas_query = mock_list_cinemas_query
-    mock_factory.cinemas.delete_cinema_use_case = mock_delete_use_case
+    mock_factory.cinemas.delete_cinema_command = mock_delete_command
 
     await run_delete(mock_factory)
 
     captured = capsys.readouterr()
     assert "No cinemas available." in captured.out
-    mock_delete_use_case.execute.assert_not_awaited()
+    mock_delete_command.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_cinema_delete_list_failure(
     mock_factory: MagicMock,
     mock_list_cinemas_query: MagicMock,
-    mock_delete_use_case: MagicMock,
+    mock_delete_command: MagicMock,
 ) -> None:
     """Unexpected cinema-list errors propagate."""
     mock_list_cinemas_query.execute.side_effect = ValueError("Database unavailable")
     mock_factory.cinemas.list_cinemas_query = mock_list_cinemas_query
-    mock_factory.cinemas.delete_cinema_use_case = mock_delete_use_case
+    mock_factory.cinemas.delete_cinema_command = mock_delete_command
 
     with pytest.raises(ValueError, match="Database unavailable"):
         await run_delete(mock_factory)
 
-    mock_delete_use_case.execute.assert_not_awaited()
+    mock_delete_command.execute.assert_not_awaited()
 
 
 @pytest.mark.parametrize("selection", [None, "__exit__"])
@@ -120,7 +120,7 @@ async def test_cinema_delete_cancelled_at_select(
     selection: str | None,
     mock_factory: MagicMock,
     mock_list_cinemas_query: MagicMock,
-    mock_delete_use_case: MagicMock,
+    mock_delete_command: MagicMock,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Verify cinema delete handles selection cancellation."""
@@ -128,7 +128,7 @@ async def test_cinema_delete_cancelled_at_select(
         cinemas=[make_cinema_data()], total=1
     )
     mock_factory.cinemas.list_cinemas_query = mock_list_cinemas_query
-    mock_factory.cinemas.delete_cinema_use_case = mock_delete_use_case
+    mock_factory.cinemas.delete_cinema_command = mock_delete_command
 
     with patch_questionary("marquise_cli.cinema_commands.delete_command") as mock_q:
         mock_q.select.return_value.ask_async = AsyncMock(return_value=selection)
@@ -136,14 +136,14 @@ async def test_cinema_delete_cancelled_at_select(
 
     captured = capsys.readouterr()
     assert "Cancelled." in captured.out
-    mock_delete_use_case.execute.assert_not_awaited()
+    mock_delete_command.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_cinema_delete_cancelled_at_confirmation(
     mock_factory: MagicMock,
     mock_list_cinemas_query: MagicMock,
-    mock_delete_use_case: MagicMock,
+    mock_delete_command: MagicMock,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Verify cinema delete handles confirmation cancellation."""
@@ -151,7 +151,7 @@ async def test_cinema_delete_cancelled_at_confirmation(
         cinemas=[make_cinema_data()], total=1
     )
     mock_factory.cinemas.list_cinemas_query = mock_list_cinemas_query
-    mock_factory.cinemas.delete_cinema_use_case = mock_delete_use_case
+    mock_factory.cinemas.delete_cinema_command = mock_delete_command
 
     with patch_questionary("marquise_cli.cinema_commands.delete_command") as mock_q:
         mock_q.select.return_value.ask_async = AsyncMock(
@@ -162,7 +162,7 @@ async def test_cinema_delete_cancelled_at_confirmation(
 
     captured = capsys.readouterr()
     assert "Cancelled." in captured.out
-    mock_delete_use_case.execute.assert_not_awaited()
+    mock_delete_command.execute.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -176,17 +176,17 @@ async def test_cinema_delete_cancelled_at_confirmation(
 async def test_cinema_delete_failure(
     mock_factory: MagicMock,
     mock_list_cinemas_query: MagicMock,
-    mock_delete_use_case: MagicMock,
+    mock_delete_command: MagicMock,
     error: Exception,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Every delete use-case error is shown and exits unsuccessfully."""
+    """Every delete command error is shown and exits unsuccessfully."""
     mock_list_cinemas_query.execute.return_value = ListCinemasQuery.OutputData(
         cinemas=[make_cinema_data()], total=1
     )
-    mock_delete_use_case.execute.side_effect = error
+    mock_delete_command.execute.side_effect = error
     mock_factory.cinemas.list_cinemas_query = mock_list_cinemas_query
-    mock_factory.cinemas.delete_cinema_use_case = mock_delete_use_case
+    mock_factory.cinemas.delete_cinema_command = mock_delete_command
 
     with (
         patch_questionary("marquise_cli.cinema_commands.delete_command") as mock_q,
