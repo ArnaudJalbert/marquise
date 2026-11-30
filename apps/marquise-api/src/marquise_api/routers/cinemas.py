@@ -9,7 +9,7 @@ from fastapi_cache.decorator import cache
 from fastapi_pagination import Page, Params
 
 from marquise import (
-    GetCinemaMoviesUseCase,
+    GetCinemaMoviesQuery,
     GetCinemaQuery,
     GetCinemaScreeningsQuery,
     ListCinemasQuery,
@@ -126,8 +126,8 @@ async def get_cinema_movies(
 ) -> Page[MovieResponse]:
     """List the distinct movies currently screening at a cinema."""
     from_, to = date_range
-    output = await factory.cinemas.get_cinema_movies_use_case.execute(
-        GetCinemaMoviesUseCase.InputData(
+    output = await factory.cinemas.get_cinema_movies_query.execute(
+        GetCinemaMoviesQuery.InputData(
             cinema_id=cinema_id,
             start_date=from_,
             end_date=to,
