@@ -71,17 +71,6 @@ class MovieGateway(Protocol):
         """Find a movie by its TMDB film id, or return None."""
         ...
 
-    async def find_by_id(self, movie_id: str) -> dict | None:
-        """Find a movie by its ID.
-
-        Args:
-            movie_id: The unique identifier.
-
-        Returns:
-            A dict representing the row, or None.
-        """
-        ...
-
     async def find_by_ids(self, movie_ids: list[str]) -> list[dict]:
         """Find movies by a list of IDs.
 

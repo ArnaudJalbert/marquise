@@ -14,6 +14,7 @@ from marquise.application.queries.get_cinema import GetCinemaQuery
 from marquise.application.queries.get_cinema_movies import GetCinemaMoviesQuery
 from marquise.application.queries.get_cinema_screenings import GetCinemaScreeningsQuery
 from marquise.application.queries.get_cinema_source import GetCinemaSourceQuery
+from marquise.application.queries.get_movie import GetMovieQuery
 from marquise.application.queries.get_movie_screenings import GetMovieScreeningsQuery
 from marquise.application.queries.get_screening import GetScreeningQuery
 from marquise.application.queries.list_cinema_source_assignments import (
@@ -30,6 +31,9 @@ from marquise.infrastructure.postgres.gateways.cinema_source_assignment_reader i
     PostgresCinemaSourceAssignmentReadGateway,
 )
 from marquise.infrastructure.postgres.gateways.movie import PostgresMovieGateway
+from marquise.infrastructure.postgres.gateways.movie_reader import (
+    PostgresMovieReadGateway,
+)
 from marquise.infrastructure.postgres.gateways.screening_movie_reader import (
     PostgresScreeningMovieReadGateway,
 )
@@ -43,6 +47,7 @@ from marquise.interface_adapters.readers.cinema_reader import PostgresCinemaRead
 from marquise.interface_adapters.readers.cinema_source_assignment_reader import (
     PostgresCinemaSourceAssignmentReader,
 )
+from marquise.interface_adapters.readers.movie_reader import PostgresMovieReader
 from marquise.interface_adapters.readers.screening_movie_reader import (
     PostgresScreeningMovieReader,
 )
@@ -98,6 +103,15 @@ def _build_cinema_reader(pool: asyncpg.Pool, schema: str) -> PostgresCinemaReade
 def build_get_cinema_query(pool: asyncpg.Pool, schema: str) -> GetCinemaQuery:
     """Build the single-cinema query with its display reader."""
     return GetCinemaQuery(cinema_reader=_build_cinema_reader(pool, schema))
+
+
+def build_get_movie_query(pool: asyncpg.Pool, schema: str) -> GetMovieQuery:
+    """Build the single-movie query with its display reader."""
+    return GetMovieQuery(
+        movie_reader=PostgresMovieReader(
+            gateway=PostgresMovieReadGateway(pool=pool, schema=schema)
+        )
+    )
 
 
 def build_list_cinemas_query(pool: asyncpg.Pool, schema: str) -> ListCinemasQuery:
