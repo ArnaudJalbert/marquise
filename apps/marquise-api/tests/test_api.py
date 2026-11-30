@@ -628,6 +628,17 @@ def test_list_movies_converts_ids_to_tuple(
     )
 
 
+@pytest.mark.parametrize("movie_id", ["", "   "])
+def test_list_movies_rejects_a_blank_id_with_422(
+    client: TestClient, factory: MagicMock, movie_id: str
+) -> None:
+    """A blank or whitespace-only movie ID is a 422 and reads nothing."""
+    response = client.get("/v1/movies", params={"ids": movie_id, "size": "1"})
+
+    assert response.status_code == 422
+    factory.movies.list_movies_query.execute.assert_not_awaited()
+
+
 def test_list_movies_pagination(client: TestClient, factory: MagicMock) -> None:
     """The router forwards page/size and reports the use case's total."""
     factory.movies.list_movies_query.execute.return_value = SimpleNamespace(

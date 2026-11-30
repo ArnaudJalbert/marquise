@@ -145,6 +145,8 @@ async def test_list_movies_by_ids_and_title_keeps_case_insensitive_matches(
         ({"page": 1, "size": 10, "ids": ()}, ValueError),
         ({"page": 1, "size": 1, "ids": ("mov-1", "mov-2")}, ValueError),
         ({"page": 2, "size": 1, "ids": ("mov-1",)}, ValueError),
+        ({"page": 1, "size": 2, "ids": ("mov-1", "")}, ValueError),
+        ({"page": 1, "size": 1, "ids": ("   ",)}, ValueError),
         (
             {"page": 1, "size": 101, "ids": tuple(f"mov-{i}" for i in range(101))},
             TooManyMovieIdsError,
@@ -157,7 +159,7 @@ async def test_list_movies_rejects_invalid_input_before_reading(
     fields: dict,
     error: type[Exception],
 ) -> None:
-    """Invalid paging, a blank title or a bad id set fails before any read."""
+    """Invalid paging, a blank title or id, or a bad id set fails before any read."""
     with pytest.raises(error):
         await query.execute(query.InputData(**fields))
 
