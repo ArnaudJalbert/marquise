@@ -54,7 +54,7 @@ EXPECTED_PUBLIC_SURFACE: set[str] = {
     "create_factory_session",
     "ListCinemasQuery",
     "ListMoviesUseCase",
-    "ListRegistrySourcesUseCase",
+    "ListRegistrySourcesQuery",
     "ListSourcesQuery",
     "MarquiseFactory",
     "CinemaUseCases",

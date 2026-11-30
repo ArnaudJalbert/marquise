@@ -12,7 +12,7 @@ from conftest import FactorySession, mock_use_case, patch_factory_session
 from marquise import (
     CreateSourceUseCase,
     DeleteSourceUseCase,
-    ListRegistrySourcesUseCase,
+    ListRegistrySourcesQuery,
     ListSourcesQuery,
     SourceAlreadyExistsError,
     SourceNotFoundError,
@@ -24,16 +24,16 @@ from marquise_cli.source_commands import register_command, unregister_command
 @pytest.fixture
 def source_factory(mock_factory: MagicMock) -> MagicMock:
     """Provide three available sources and autospecced source operations."""
-    registry = create_autospec(ListRegistrySourcesUseCase, instance=True)
-    registry.execute.return_value = ListRegistrySourcesUseCase.OutputData(
+    registry = create_autospec(ListRegistrySourcesQuery, instance=True)
+    registry.execute.return_value = ListRegistrySourcesQuery.OutputData(
         sources=[
-            ListRegistrySourcesUseCase.SourceEntry(name=name)
+            ListRegistrySourcesQuery.SourceEntry(name=name)
             for name in ("first", "second", "third")
         ]
     )
     listing = create_autospec(ListSourcesQuery, instance=True)
     listing.execute.return_value = ListSourcesQuery.OutputData(sources=[])
-    mock_factory.sources.list_registry_sources_use_case = registry
+    mock_factory.sources.list_registry_sources_query = registry
     mock_factory.sources.list_sources_query = listing
     mock_factory.sources.create_source_use_case = mock_use_case(CreateSourceUseCase)
     mock_factory.sources.delete_source_use_case = mock_use_case(DeleteSourceUseCase)

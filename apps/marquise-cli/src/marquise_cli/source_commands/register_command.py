@@ -11,7 +11,7 @@ from rich.table import Table
 
 from marquise import (
     CreateSourceUseCase,
-    ListRegistrySourcesUseCase,
+    ListRegistrySourcesQuery,
     ListSourcesQuery,
     MarquiseFactory,
     SourceAlreadyExistsError,
@@ -20,7 +20,7 @@ from marquise_cli.helpers import connected_factory, console, run_spinner
 
 
 def _build_table(
-    registry_sources: list[ListRegistrySourcesUseCase.SourceEntry],
+    registry_sources: list[ListRegistrySourcesQuery.SourceEntry],
     registered_names: set[str],
 ) -> Table:
     """Build registry registration-status table."""
@@ -51,13 +51,13 @@ async def _source_details() -> tuple[str, str | None] | None:
 async def _load_sources(
     factory: MarquiseFactory,
 ) -> tuple[
-    list[ListRegistrySourcesUseCase.SourceEntry],
+    list[ListRegistrySourcesQuery.SourceEntry],
     ListSourcesQuery.OutputData,
 ]:
     """Load registry and registered source definitions."""
-    registry_use_case = factory.sources.list_registry_sources_use_case
+    registry_query = factory.sources.list_registry_sources_query
     registry_response = await run_spinner(
-        registry_use_case.execute(registry_use_case.InputData()),
+        registry_query.execute(registry_query.InputData()),
         description="Fetching available sources...",
     )
     list_query = factory.sources.list_sources_query
@@ -69,7 +69,7 @@ async def _load_sources(
 
 
 async def _register_source(
-    factory: MarquiseFactory, source: ListRegistrySourcesUseCase.SourceEntry
+    factory: MarquiseFactory, source: ListRegistrySourcesQuery.SourceEntry
 ) -> bool:
     """Prompt for and register one source definition."""
     print(f"\n--- Registering: {source.name} ---")
