@@ -11,7 +11,6 @@ from marquise import (
     CinemaNotFoundError,
     ListCinemasQuery,
     MarquiseFactory,
-    UpdateCinemaUseCase,
 )
 from marquise_cli.helpers import connected_factory, print_cinema, select_cinema
 
@@ -64,17 +63,26 @@ async def _update_cinema(
     address: str | None,
     city: str | None,
     website: str | None,
-) -> UpdateCinemaUseCase.OutputData:
-    """Execute update use case and report expected failures."""
+) -> str:
+    """Update a cinema, return its ID and report expected failures."""
     try:
-        update_cinema_use_case = factory.cinemas.update_cinema_use_case
-        response = await update_cinema_use_case.execute(
-            update_cinema_use_case.InputData(cinema_id, name, address, city, website)
+        update_cinema_command = factory.cinemas.update_cinema_command
+        updated = await update_cinema_command.execute(
+            update_cinema_command.InputData(cinema_id, name, address, city, website)
         )
     except (CinemaNotFoundError, ValueError) as error:
         print(f"Failed to update cinema: {error}", file=sys.stderr)
         raise SystemExit(1) from error
-    return response
+    return updated.cinema_id
+
+
+async def _print_updated_cinema(factory: MarquiseFactory, cinema_id: str) -> None:
+    """Read the updated cinema back and display its details."""
+    get_cinema_query = factory.cinemas.get_cinema_query
+    cinema = await get_cinema_query.execute(
+        get_cinema_query.InputData(cinema_id=cinema_id)
+    )
+    print_cinema("Cinema updated:", cinema)
 
 
 async def run_update(factory: MarquiseFactory) -> None:
@@ -85,7 +93,7 @@ async def run_update(factory: MarquiseFactory) -> None:
     updates = await _collect_updates(cinema)
     if updates is None:
         return
-    updated = await _update_cinema(
+    cinema_id = await _update_cinema(
         factory,
         cinema.id,
         updates.get("name", cinema.name) or "",
@@ -93,7 +101,7 @@ async def run_update(factory: MarquiseFactory) -> None:
         updates.get("city", cinema.city),
         updates.get("website", cinema.website),
     )
-    print_cinema("Cinema updated:", updated)
+    await _print_updated_cinema(factory, cinema_id)
 
 
 def update() -> None:
