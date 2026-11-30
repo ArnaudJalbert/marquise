@@ -17,6 +17,7 @@ from marquise.application.queries.browse_screening_movies import (
 )
 from marquise.application.queries.count_screening_days import CountScreeningDaysQuery
 from marquise.application.queries.get_cinema import GetCinemaQuery
+from marquise.application.queries.get_cinema_movies import GetCinemaMoviesQuery
 from marquise.application.queries.get_cinema_screenings import (
     GetCinemaScreeningsQuery,
 )
@@ -37,7 +38,6 @@ from marquise.application.use_cases.create_cinema import CreateCinemaCommand
 from marquise.application.use_cases.create_source import CreateSourceUseCase
 from marquise.application.use_cases.delete_cinema import DeleteCinemaUseCase
 from marquise.application.use_cases.delete_source import DeleteSourceUseCase
-from marquise.application.use_cases.get_cinema_movies import GetCinemaMoviesUseCase
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.application.use_cases.list_movies import ListMoviesUseCase
 from marquise.application.use_cases.list_registry_sources import (
@@ -77,7 +77,7 @@ def database() -> MagicMock:
         ("cinemas.update_cinema_use_case", UpdateCinemaUseCase),
         ("cinemas.list_cinemas_query", ListCinemasQuery),
         ("cinemas.get_cinema_query", GetCinemaQuery),
-        ("cinemas.get_cinema_movies_use_case", GetCinemaMoviesUseCase),
+        ("cinemas.get_cinema_movies_query", GetCinemaMoviesQuery),
         ("cinemas.get_cinema_screenings_query", GetCinemaScreeningsQuery),
         ("movies.list_movies_use_case", ListMoviesUseCase),
         ("movies.get_movie_query", GetMovieQuery),
@@ -148,7 +148,7 @@ def connection(database: MagicMock) -> MagicMock:
     [
         SchemaCase("cinemas.list_cinemas_query", "cinemas", {"page": 1, "size": 10}),
         SchemaCase(
-            "cinemas.get_cinema_movies_use_case",
+            "cinemas.get_cinema_movies_query",
             "screenings",
             {
                 "cinema_id": "cin-1",

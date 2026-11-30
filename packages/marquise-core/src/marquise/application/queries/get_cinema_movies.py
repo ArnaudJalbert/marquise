@@ -1,18 +1,20 @@
-"""Get a cinema's distinct movies within a date range use case (read-only)."""
+"""Get a cinema's distinct movies within a date range query."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 
 from marquise.application.exceptions import CinemaNotFoundError
-from marquise.application.page import calculate_page_offset
-from marquise.application.repositories import CinemaRepository, ScreeningRepository
-from marquise.domain.value_objects import CinemaId
+from marquise.application.readers import CinemaReader
+from marquise.application.readers.screening_movie_reader import ScreeningMovieReader
+
+logger = logging.getLogger(__name__)
 
 
-class GetCinemaMoviesUseCase:
-    """Use case for listing the distinct movies screening at a cinema."""
+class GetCinemaMoviesQuery:
+    """Query the distinct movies screening at a cinema."""
 
     @dataclass(frozen=True, slots=True)
     class InputData:
@@ -104,22 +106,22 @@ class GetCinemaMoviesUseCase:
 
         cinema_id: str
         cinema_name: str
-        movies: list[GetCinemaMoviesUseCase.MovieData]
+        movies: list[GetCinemaMoviesQuery.MovieData]
         total: int
 
     def __init__(
         self,
-        cinema_repository: CinemaRepository,
-        screening_repository: ScreeningRepository,
+        cinema_reader: CinemaReader,
+        screening_movie_reader: ScreeningMovieReader,
     ) -> None:
-        """Initialize the use case.
+        """Initialize the query.
 
         Args:
-            cinema_repository: A repository for querying cinemas.
-            screening_repository: A repository for querying screenings.
+            cinema_reader: A reader for cinema display data.
+            screening_movie_reader: A reader for movies with screenings.
         """
-        self.cinema_repository = cinema_repository
-        self.screening_repository = screening_repository
+        self._cinema_reader = cinema_reader
+        self._screening_movie_reader = screening_movie_reader
 
     async def execute(self, input_data: InputData) -> OutputData:
         """List a cinema's distinct movies within the requested date range.
@@ -135,44 +137,54 @@ class GetCinemaMoviesUseCase:
         Raises:
             CinemaNotFoundError: If no cinema with the given ID exists.
         """
-        cinema_id = CinemaId(value=input_data.cinema_id)
-        if not await self.cinema_repository.exists_by_id(cinema_id):
-            raise CinemaNotFoundError(
-                f"A cinema with ID '{input_data.cinema_id}' was not found"
+        cinema = await self._require_cinema(input_data.cinema_id)
+        page = await self._screening_movie_reader.find_by_cinema(
+            ScreeningMovieReader.CinemaMoviesRequest(
+                cinema_id=input_data.cinema_id,
+                start=input_data.start_date,
+                end=input_data.end_date,
+                page=input_data.page,
+                size=input_data.size,
             )
-        cinema = await self.cinema_repository.find_by_id(cinema_id)
-        assert cinema is not None  # existence already verified above
-
-        page = await self.screening_repository.find_distinct_movies_by_cinema(
-            cinema_id=cinema_id,
-            start_date=input_data.start_date,
-            end_date=input_data.end_date,
-            limit=input_data.size,
-            offset=calculate_page_offset(input_data.page, input_data.size),
+        )
+        movies = [self._to_movie_data(movie) for movie in page.items]
+        logger.debug(
+            "Listed %d of %d movies for cinema %s on page %d (size %d)",
+            len(movies),
+            page.total,
+            cinema.id,
+            input_data.page,
+            input_data.size,
+        )
+        return self.OutputData(
+            cinema_id=cinema.id,
+            cinema_name=cinema.name,
+            movies=movies,
+            total=page.total,
         )
 
-        movie_data = [
-            self.MovieData(
-                id=str(m.id),
-                title=m.title,
-                release_year=m.release_year,
-                directors=m.directors,
-                cast=m.cast,
-                duration_minutes=m.duration_minutes,
-                description=m.description,
-                poster_url=m.poster_url,
-                trailer_url=m.trailer_url,
-                genres=m.genres,
-                original_title=m.original_title,
-                rating=m.rating,
-                origin_countries=m.origin_countries,
-            )
-            for m in page.items
-        ]
+    async def _require_cinema(self, cinema_id: str) -> CinemaReader.CinemaData:
+        cinema = await self._cinema_reader.find_by_id(cinema_id)
+        if cinema is None:
+            raise CinemaNotFoundError(f"A cinema with ID '{cinema_id}' was not found")
+        return cinema
 
-        return self.OutputData(
-            cinema_id=str(cinema.id),
-            cinema_name=cinema.name,
-            movies=movie_data,
-            total=page.total,
+    @staticmethod
+    def _to_movie_data(
+        movie: ScreeningMovieReader.CinemaMovieData,
+    ) -> GetCinemaMoviesQuery.MovieData:
+        return GetCinemaMoviesQuery.MovieData(
+            id=movie.id,
+            title=movie.title,
+            release_year=movie.release_year,
+            directors=movie.directors,
+            cast=movie.cast,
+            duration_minutes=movie.duration_minutes,
+            description=movie.description,
+            poster_url=movie.poster_url,
+            trailer_url=movie.trailer_url,
+            genres=movie.genres,
+            original_title=movie.original_title,
+            rating=movie.rating,
+            origin_countries=movie.origin_countries,
         )
