@@ -13,7 +13,7 @@ from marquise.application.queries.get_cinema_screenings import (
 )
 from marquise.application.queries.list_cinemas import ListCinemasQuery
 from marquise.application.use_cases.create_cinema import CreateCinemaCommand
-from marquise.application.use_cases.delete_cinema import DeleteCinemaUseCase
+from marquise.application.use_cases.delete_cinema import DeleteCinemaCommand
 from marquise.application.use_cases.update_cinema import UpdateCinemaCommand
 from marquise.infrastructure.di.queries import (
     build_get_cinema_movies_query,
@@ -33,7 +33,7 @@ class CinemaUseCases:
     """Wired use cases and queries that read and change cinemas."""
 
     create_cinema_command: CreateCinemaCommand
-    delete_cinema_use_case: DeleteCinemaUseCase
+    delete_cinema_command: DeleteCinemaCommand
     update_cinema_command: UpdateCinemaCommand
     list_cinemas_query: ListCinemasQuery
     get_cinema_query: GetCinemaQuery
@@ -63,7 +63,7 @@ def build_cinema_use_cases(pool: asyncpg.Pool, settings: Settings) -> CinemaUseC
     cinema_repository = build_cinema_repository(pool, settings.schema)
     return CinemaUseCases(
         create_cinema_command=CreateCinemaCommand(cinema_repository=cinema_repository),
-        delete_cinema_use_case=DeleteCinemaUseCase(cinema_repository=cinema_repository),
+        delete_cinema_command=DeleteCinemaCommand(cinema_repository=cinema_repository),
         update_cinema_command=UpdateCinemaCommand(cinema_repository=cinema_repository),
         list_cinemas_query=build_list_cinemas_query(pool, settings.schema),
         get_cinema_query=build_get_cinema_query(pool, settings.schema),
