@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from marquise.application.sources import MovieEnrichmentData
 from marquise.domain.entities import Cinema
 from marquise.domain.value_objects import CinemaId
 from marquise.interface_adapters.sources.cineplex import (
@@ -158,7 +159,69 @@ async def test_fetch_showtimes_dedupes_same_external_id_different_titles(
     result = await adapter.fetch_showtimes(sample_cinema, start, end)
 
     assert len(result) == 1
-    assert result[0]["movie_title"] == "A Movie"
+    assert result[0].movie_title == "A Movie"
+
+
+@pytest.mark.asyncio
+async def test_fetch_showtimes_blank_title_row_still_claims_its_external_id(
+    sample_cinema: Cinema,
+    mock_source: AsyncMock,
+) -> None:
+    """Verify a blank-title row is deduped before it is dropped.
+
+    Given a blank-title row and a valid row sharing one session ID, the
+    first row wins the dedupe and is then skipped, so neither is listed.
+    """
+    start = datetime(2026, 6, 7, tzinfo=UTC)
+    end = datetime(2026, 6, 7, 23, 59, 59, tzinfo=UTC)
+    mock_source.fetch_showtimes.return_value = [
+        {
+            "movie_title": "  ",
+            "showtime": "2026-06-07T19:00:00+00:00",
+            "external_id": "486867",
+        },
+        {
+            "movie_title": "A Movie",
+            "showtime": "2026-06-07T19:00:00+00:00",
+            "external_id": "486867",
+        },
+    ]
+
+    adapter = CineplexAdapter(mock_source)
+    result = await adapter.fetch_showtimes(sample_cinema, start, end)
+
+    assert result == []
+
+
+@pytest.mark.asyncio
+async def test_fetch_showtimes_keeps_equivalent_showtimes_spelled_differently(
+    sample_cinema: Cinema,
+    mock_source: AsyncMock,
+) -> None:
+    """Verify rows without a session ID dedupe on the raw showtime string.
+
+    Given two rows for one title whose showtime strings differ but parse to
+    the same instant, both rows are listed.
+    """
+    start = datetime(2026, 6, 7, tzinfo=UTC)
+    end = datetime(2026, 6, 7, 23, 59, 59, tzinfo=UTC)
+    mock_source.fetch_showtimes.return_value = [
+        {
+            "movie_title": "A Movie",
+            "showtime": "2026-06-07T19:00:00+00:00",
+            "external_id": "0",
+        },
+        {
+            "movie_title": "A Movie",
+            "showtime": "2026-06-07T19:00:00",
+            "external_id": "0",
+        },
+    ]
+
+    adapter = CineplexAdapter(mock_source)
+    result = await adapter.fetch_showtimes(sample_cinema, start, end)
+
+    assert len(result) == 2
 
 
 @pytest.mark.asyncio
@@ -187,7 +250,7 @@ async def test_fetch_movie_detail_delegates_to_source(
     adapter = CineplexAdapter(mock_source)
     result = await adapter.fetch_movie_detail("the-odyssey")
 
-    assert result == {"description": "A movie"}
+    assert result == MovieEnrichmentData(description="A movie")
     mock_source.fetch_movie_detail.assert_awaited_once_with(slug="the-odyssey")
 
 

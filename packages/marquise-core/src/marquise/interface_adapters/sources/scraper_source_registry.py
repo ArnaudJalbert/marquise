@@ -1,7 +1,8 @@
 """Registry mapping source names to concrete SourceAdapter implementations.
 
 Wired by the dependency injection container at startup.  Each adapter
-translates ``Cinema`` entities into source-specific parameters.
+translates ``Cinema`` entities into source-specific parameters and returns
+typed rows; the registry only registers and looks adapters up.
 """
 
 from __future__ import annotations
@@ -14,31 +15,9 @@ from marquise.application.sources import (
     SourceRegistry,
 )
 from marquise.domain.entities import Cinema, SourceDefinition
-from marquise.interface_adapters.mappers import to_aware_utc
 from marquise.interface_adapters.sources.base import (
     SourceAdapter,
 )
-
-
-def _parse_showtime(raw: str) -> datetime:
-    """Parse a raw showtime string into a timezone-aware datetime.
-
-    Accepts ISO 8601 format and ``YYYY-MM-DDTH:MM AM/PM`` format.
-
-    Args:
-        raw: The raw showtime string from a source.
-
-    Returns:
-        A timezone-aware UTC datetime (naive input is assumed UTC).
-
-    Raises:
-        ValueError: If the string cannot be parsed.
-    """
-    try:
-        dt = datetime.fromisoformat(raw)
-    except ValueError:
-        dt = datetime.strptime(raw, "%Y-%m-%dT%I:%M %p")
-    return to_aware_utc(dt)
 
 
 class ScraperSourceRegistry(SourceRegistry):
@@ -86,10 +65,6 @@ class ScraperSourceRegistry(SourceRegistry):
     ) -> list[ShowtimeRow]:
         """Fetch showtimes from a registered source.
 
-        Delegates to the registered adapter and maps the returned
-        raw dicts to ``ShowtimeRow`` dataclasses, parsing the showtime
-        strings into timezone-aware datetimes.
-
         Args:
             cinema: The cinema to fetch showtimes for.
             source_definition: The source definition identifying which
@@ -104,33 +79,12 @@ class ScraperSourceRegistry(SourceRegistry):
             KeyError: If no source is registered for the given
                 ``source_definition`` name.
         """
-        source_name = str(source_definition.name)
-        adapter = self._adapters[source_name]
-        raw_rows = await adapter.fetch_showtimes(
+        adapter = self._adapters[str(source_definition.name)]
+        return await adapter.fetch_showtimes(
             cinema=cinema,
             start_date=start_date,
             end_date=end_date,
         )
-        results: list[ShowtimeRow] = []
-        for row in raw_rows:
-            raw_showtime = row.get("showtime")
-            if not raw_showtime:
-                continue
-            movie_title = row.get("movie_title") or ""
-            if not movie_title.strip():
-                continue
-            results.append(
-                ShowtimeRow(
-                    movie_title=movie_title,
-                    showtime=_parse_showtime(raw_showtime),
-                    identifier=row.get("identifier"),
-                    external_id=row.get("external_id"),
-                    ticket_url=row.get("ticket_url"),
-                    room=str(row["room"]) if row.get("room") is not None else None,
-                    language=row.get("language"),
-                )
-            )
-        return results
 
     async def fetch_movie_detail(
         self,
@@ -151,30 +105,4 @@ class ScraperSourceRegistry(SourceRegistry):
             KeyError: If no source is registered for ``source_name``.
         """
         adapter = self._adapters[source_name]
-        raw = await adapter.fetch_movie_detail(identifier=identifier)
-        if not raw:
-            return None
-        return MovieEnrichmentData(
-            description=raw.get("description"),
-            directors=_to_tuple(raw.get("directors")),
-            cast=_to_tuple(raw.get("cast")),
-            duration_minutes=raw.get("duration_minutes"),
-            release_year=raw.get("release_year"),
-            origin_countries=_to_tuple(raw.get("origin_countries")),
-            poster_url=raw.get("poster_url"),
-            trailer_url=raw.get("trailer_url"),
-            genres=_to_tuple(raw.get("genres")),
-            rating=raw.get("rating"),
-            original_title=raw.get("original_title"),
-            identity_title=raw.get("identity_title"),
-        )
-
-
-def _to_tuple(value: object) -> tuple[str, ...] | None:
-    """Convert a list-or-None to a tuple, or return ``None``."""
-    if value is None:
-        return None
-    if isinstance(value, (list, tuple)):
-        result = tuple(str(v).strip() for v in value if v)
-        return result if result else None
-    return None
+        return await adapter.fetch_movie_detail(identifier=identifier)
