@@ -20,10 +20,20 @@ from marquise.application.repositories.movie_metadata_repository import (
 from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
 
+LocalizedMovieMetadata = MetadataRepository.LocalizedMovieMetadata
+MetadataBatch = MetadataRepository.MetadataBatch
+MetadataMovie = MetadataRepository.MetadataMovie
+MovieCertification = MetadataRepository.MovieCertification
+MovieMedia = MetadataRepository.MovieMedia
+PersonFact = MetadataRepository.PersonFact
+ProviderIdentity = MetadataRepository.ProviderIdentity
+TitleFact = MetadataRepository.TitleFact
+MovieMetadataSnapshot = MovieMetadataRepository.Snapshot
+MovieMetadataValues = MovieMetadataRepository.Values
 NOW = datetime(2026, 10, 30, tzinfo=UTC)
-IDENTITY = MetadataRepository.ProviderIdentity("tmdb", "123")
+IDENTITY = ProviderIdentity("tmdb", "123")
 MOVIE_ID = "stable-movie"
-SOURCE = MovieMetadataRepository.Values(
+SOURCE = MovieMetadataValues(
     title="Source",
     original_title="Original source",
     description="Source synopsis",
@@ -44,7 +54,7 @@ def movies() -> Mock:
     """Autospecced port whose fake writes preserve unspecified fields atomically."""
     repository = create_autospec(MovieMetadataRepository, instance=True)
     state = {
-        "stable-movie": MovieMetadataRepository.Snapshot(
+        "stable-movie": MovieMetadataSnapshot(
             "stable-movie",
             "revision-1",
             SOURCE,
@@ -53,15 +63,15 @@ def movies() -> Mock:
         )
     }
 
-    async def get(movie_id: str) -> MovieMetadataRepository.Snapshot | None:
+    async def get(movie_id: str) -> MovieMetadataSnapshot | None:
         return state.get(movie_id)
 
     async def update(
-        expected: MovieMetadataRepository.Snapshot,
-        values: MovieMetadataRepository.Values,
+        expected: MovieMetadataSnapshot,
+        values: MovieMetadataValues,
         tmdb_id: str,
         enriched_at: datetime,
-    ) -> MovieMetadataRepository.Snapshot:
+    ) -> MovieMetadataSnapshot:
         assert state[expected.movie_id] == expected
         selected = {
             field.name: getattr(values, field.name)
@@ -78,7 +88,7 @@ def movies() -> Mock:
         state[expected.movie_id] = updated
         return updated
 
-    async def list_movies() -> tuple[MovieMetadataRepository.Snapshot, ...]:
+    async def list_movies() -> tuple[MovieMetadataSnapshot, ...]:
         return tuple(item for item in state.values() if item.tmdb_id)
 
     repository.get.side_effect = get
@@ -91,8 +101,8 @@ def movies() -> Mock:
 def metadata() -> Mock:
     """Return structured facts, without selecting a locale or field winner."""
     repository = create_autospec(MetadataRepository, instance=True)
-    repository.movie_details.return_value = MetadataRepository.MetadataBatch(
-        (MetadataRepository.MetadataMovie(IDENTITY, (), tmdb_vote_count=0),)
+    repository.movie_details.return_value = MetadataBatch(
+        (MetadataMovie(IDENTITY, (), tmdb_vote_count=0),)
     )
     return repository
 
@@ -149,10 +159,10 @@ async def selected_values(
     enrichment_status: EnrichmentStatus,
     movies: Mock,
     metadata: Mock,
-    movie: MetadataRepository.MetadataMovie,
-) -> MovieMetadataRepository.Values:
+    movie: MetadataMovie,
+) -> MovieMetadataValues:
     """Enrich from one provider movie and return the values written."""
-    metadata.movie_details.return_value = MetadataRepository.MetadataBatch((movie,))
+    metadata.movie_details.return_value = MetadataBatch((movie,))
     assert await enrichment_status(MOVIE_ID) == "enriched"
     return movies.update_metadata.call_args.args[1]
 
@@ -162,12 +172,10 @@ async def test_selects_all_fields_and_preserves_stable_ids(
     enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock
 ) -> None:
     """English values win per field and only the intended ID is patched."""
-    person = MetadataRepository.PersonFact(
-        MetadataRepository.ProviderIdentity("tmdb", "person"), " Director "
-    )
-    metadata.movie_details.return_value = MetadataRepository.MetadataBatch(
+    person = PersonFact(ProviderIdentity("tmdb", "person"), " Director ")
+    metadata.movie_details.return_value = MetadataBatch(
         (
-            MetadataRepository.MetadataMovie(
+            MetadataMovie(
                 IDENTITY,
                 (),
                 original_title=" Original ",
@@ -178,33 +186,23 @@ async def test_selects_all_fields_and_preserves_stable_ids(
                 genres=(" Drama ",),
                 origin_countries=("Canada",),
                 localized=(
-                    MetadataRepository.LocalizedMovieMetadata(
+                    LocalizedMovieMetadata(
                         "en-US", "English", "English synopsis", "https://en/poster"
                     ),
-                    MetadataRepository.LocalizedMovieMetadata(
-                        "fr-FR", "France", "France synopsis"
-                    ),
-                    MetadataRepository.LocalizedMovieMetadata(
+                    LocalizedMovieMetadata("fr-FR", "France", "France synopsis"),
+                    LocalizedMovieMetadata(
                         "fr-CA", " Québec ", " ", "https://fr/poster"
                     ),
                 ),
                 media=(
-                    MetadataRepository.MovieMedia(
-                        "https://en/trailer", "en", "trailer", True
-                    ),
-                    MetadataRepository.MovieMedia(
-                        "https://fr/teaser", "fr", "teaser", True
-                    ),
-                    MetadataRepository.MovieMedia(
-                        "https://fr/unofficial", "fr", "trailer", False
-                    ),
-                    MetadataRepository.MovieMedia(
-                        "https://fr/trailer", "fr", "trailer", True
-                    ),
+                    MovieMedia("https://en/trailer", "en", "trailer", True),
+                    MovieMedia("https://fr/teaser", "fr", "teaser", True),
+                    MovieMedia("https://fr/unofficial", "fr", "trailer", False),
+                    MovieMedia("https://fr/trailer", "fr", "trailer", True),
                 ),
                 certifications=(
-                    MetadataRepository.MovieCertification("US", "R"),
-                    MetadataRepository.MovieCertification("CA", "14A"),
+                    MovieCertification("US", "R"),
+                    MovieCertification("CA", "14A"),
                 ),
                 tmdb_rating=8.1,
                 tmdb_vote_count=1234,
@@ -217,7 +215,7 @@ async def test_selects_all_fields_and_preserves_stable_ids(
     assert snapshot.screening_ids == ("stable-screening",)
     assert snapshot.tmdb_id == "123"
     assert snapshot.metadata_enriched_at == NOW
-    assert snapshot.values == MovieMetadataRepository.Values(
+    assert snapshot.values == MovieMetadataValues(
         title="English",
         original_title="Original",
         description="English synopsis",
@@ -249,35 +247,31 @@ async def test_french_fallback_and_provider_order(
     enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock
 ) -> None:
     """French fills absent English media, never the title; ties keep provider order."""
-    metadata.movie_details.return_value = MetadataRepository.MetadataBatch(
+    metadata.movie_details.return_value = MetadataBatch(
         (
-            MetadataRepository.MetadataMovie(
+            MetadataMovie(
                 IDENTITY,
                 (),
                 localized=(
-                    MetadataRepository.LocalizedMovieMetadata(
+                    LocalizedMovieMetadata(
                         "fr-FR",
                         "Wrong fallback",
                         "Wrong synopsis",
                         "https://wrong/poster",
                     ),
-                    MetadataRepository.LocalizedMovieMetadata(
+                    LocalizedMovieMetadata(
                         "fr-CA", "Québec", "Synopsis", "https://fr/poster"
                     ),
                 ),
                 media=(
-                    MetadataRepository.MovieMedia("broken", "en", "trailer", True),
-                    MetadataRepository.MovieMedia(
-                        "https://fr/first", "fr", "trailer", True
-                    ),
-                    MetadataRepository.MovieMedia(
-                        "https://fr/second", "fr", "trailer", True
-                    ),
+                    MovieMedia("broken", "en", "trailer", True),
+                    MovieMedia("https://fr/first", "fr", "trailer", True),
+                    MovieMedia("https://fr/second", "fr", "trailer", True),
                 ),
                 certifications=(
-                    MetadataRepository.MovieCertification("CA", " "),
-                    MetadataRepository.MovieCertification("CA", "G"),
-                    MetadataRepository.MovieCertification("CA", "PG"),
+                    MovieCertification("CA", " "),
+                    MovieCertification("CA", "G"),
+                    MovieCertification("CA", "PG"),
                 ),
             ),
         )
@@ -302,39 +296,31 @@ async def test_unusable_values_preserve_source(
     number: int | None,
 ) -> None:
     """Unusable metadata never clears source data."""
-    metadata.movie_details.return_value = MetadataRepository.MetadataBatch(
+    metadata.movie_details.return_value = MetadataBatch(
         (
-            MetadataRepository.MetadataMovie(
+            MetadataMovie(
                 IDENTITY,
                 (),
                 original_title=" ",
                 release_year=number,
                 duration_minutes=number,
                 localized=(
-                    MetadataRepository.LocalizedMovieMetadata(
-                        "fr-CA", " ", "", "javascript:bad"
-                    ),
-                    MetadataRepository.LocalizedMovieMetadata(
-                        "fr-FR", "No France fallback"
-                    ),
+                    LocalizedMovieMetadata("fr-CA", " ", "", "javascript:bad"),
+                    LocalizedMovieMetadata("fr-FR", "No France fallback"),
                 ),
-                directors=(MetadataRepository.PersonFact(IDENTITY, " "),),
+                directors=(PersonFact(IDENTITY, " "),),
                 genres=(" ",),
                 origin_countries=(),
                 media=(
-                    MetadataRepository.MovieMedia(
-                        "https://teaser", "fr", "teaser", True
-                    ),
-                    MetadataRepository.MovieMedia(
-                        "https://unofficial", "en", "trailer", False
-                    ),
+                    MovieMedia("https://teaser", "fr", "teaser", True),
+                    MovieMedia("https://unofficial", "en", "trailer", False),
                 ),
-                certifications=(MetadataRepository.MovieCertification("US", "R"),),
+                certifications=(MovieCertification("US", "R"),),
             ),
         )
     )
     assert await enrichment_status(MOVIE_ID) == "enriched"
-    assert movies.update_metadata.call_args.args[1] == MovieMetadataRepository.Values()
+    assert movies.update_metadata.call_args.args[1] == MovieMetadataValues()
     assert (await movies.get(MOVIE_ID)).values == SOURCE
 
 
@@ -420,28 +406,22 @@ async def test_failure_preserves_state_and_can_retry(
 @pytest.mark.parametrize(
     "batch",
     [
-        MetadataRepository.MetadataBatch((), complete=False),
-        MetadataRepository.MetadataBatch(()),
-        MetadataRepository.MetadataBatch(
+        MetadataBatch((), complete=False),
+        MetadataBatch(()),
+        MetadataBatch(
             (
-                MetadataRepository.MetadataMovie(IDENTITY, ()),
-                MetadataRepository.MetadataMovie(IDENTITY, ()),
+                MetadataMovie(IDENTITY, ()),
+                MetadataMovie(IDENTITY, ()),
             )
         ),
-        MetadataRepository.MetadataBatch(
-            (
-                MetadataRepository.MetadataMovie(
-                    MetadataRepository.ProviderIdentity("tmdb", "wrong"), ()
-                ),
-            )
-        ),
+        MetadataBatch((MetadataMovie(ProviderIdentity("tmdb", "wrong"), ()),)),
     ],
 )
 async def test_invalid_or_incomplete_detail_never_writes(
     enrichment_status: EnrichmentStatus,
     movies: Mock,
     metadata: Mock,
-    batch: MetadataRepository.MetadataBatch[MetadataRepository.MetadataMovie],
+    batch: MetadataBatch[MetadataMovie],
 ) -> None:
     """Incomplete and mismatched details cannot stamp success."""
     metadata.movie_details.return_value = batch
@@ -495,10 +475,8 @@ async def test_refresh_lists_internal_error_and_continues(
         MovieWorkflowConflictError("taken"),
         second,
     ]
-    metadata.movie_details.side_effect = lambda identity: (
-        MetadataRepository.MetadataBatch(
-            (MetadataRepository.MetadataMovie(identity, ()),)
-        )
+    metadata.movie_details.side_effect = lambda identity: MetadataBatch(
+        (MetadataMovie(identity, ()),)
     )
     result = await RefreshMoviesUseCase(movies, metadata, lambda: NOW).execute(
         RefreshMoviesUseCase.InputData()
@@ -570,13 +548,11 @@ async def test_unusable_urls_are_not_selected(
         enrichment_status,
         movies,
         metadata,
-        MetadataRepository.MetadataMovie(
+        MetadataMovie(
             IDENTITY,
             (),
-            localized=(
-                MetadataRepository.LocalizedMovieMetadata("fr-CA", poster_url=url),
-            ),
-            media=(MetadataRepository.MovieMedia(url, "fr", "trailer", True),),
+            localized=(LocalizedMovieMetadata("fr-CA", poster_url=url),),
+            media=(MovieMedia(url, "fr", "trailer", True),),
         ),
     )
     assert values.poster_url is None
@@ -586,30 +562,24 @@ async def test_unusable_urls_are_not_selected(
 @pytest.mark.asyncio
 async def test_equivalent_fake_providers_make_identical_use_case_decisions() -> None:
     """Differently named metadata providers select identical patches through execute."""
-    patches: list[MovieMetadataRepository.Values] = []
+    patches: list[MovieMetadataValues] = []
     for provider_name in ("TMDB facts", "Independent catalogue facts"):
         provider = create_autospec(
             MetadataRepository, instance=True, name=provider_name
         )
         repository = create_autospec(MovieMetadataRepository, instance=True)
-        snapshot = MovieMetadataRepository.Snapshot("stable-movie", "revision", SOURCE)
+        snapshot = MovieMetadataSnapshot("stable-movie", "revision", SOURCE)
         repository.get.return_value = snapshot
-        provider.movie_details.return_value = MetadataRepository.MetadataBatch(
+        provider.movie_details.return_value = MetadataBatch(
             (
-                MetadataRepository.MetadataMovie(
+                MetadataMovie(
                     IDENTITY,
                     (),
                     original_title="Original",
                     duration_minutes=100,
-                    localized=(
-                        MetadataRepository.LocalizedMovieMetadata("fr-CA", "Titre"),
-                    ),
-                    media=(
-                        MetadataRepository.MovieMedia(
-                            "https://media/trailer", "fr", "trailer", True
-                        ),
-                    ),
-                    certifications=(MetadataRepository.MovieCertification("CA", "G"),),
+                    localized=(LocalizedMovieMetadata("fr-CA", "Titre"),),
+                    media=(MovieMedia("https://media/trailer", "fr", "trailer", True),),
+                    certifications=(MovieCertification("CA", "G"),),
                 ),
             )
         )
@@ -623,7 +593,7 @@ async def test_equivalent_fake_providers_make_identical_use_case_decisions() -> 
     assert (
         patches
         == [
-            MovieMetadataRepository.Values(
+            MovieMetadataValues(
                 original_title="Original",
                 duration_minutes=100,
                 trailer_url="https://media/trailer",
@@ -639,13 +609,11 @@ async def test_provider_language_poster_is_selected(
     enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock
 ) -> None:
     """A French provider poster is usable even without a regional locale."""
-    movie = MetadataRepository.MetadataMovie(
+    movie = MetadataMovie(
         IDENTITY,
         (),
         localized=(
-            MetadataRepository.LocalizedMovieMetadata(
-                "fr", poster_url="https://example.org/poster.jpg"
-            ),
+            LocalizedMovieMetadata("fr", poster_url="https://example.org/poster.jpg"),
         ),
     )
     values = await selected_values(enrichment_status, movies, metadata, movie)
@@ -657,24 +625,18 @@ async def test_canonical_english_title_and_english_poster_are_selected(
     enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock
 ) -> None:
     """TMDB's English title and poster beat translations and other languages."""
-    movie = MetadataRepository.MetadataMovie(
+    movie = MetadataMovie(
         IDENTITY,
         (
-            MetadataRepository.TitleFact("ゴジラ-1.0", "original", "ja"),
-            MetadataRepository.TitleFact("Godzilla Minus One", "canonical", "en-US"),
+            TitleFact("ゴジラ-1.0", "original", "ja"),
+            TitleFact("Godzilla Minus One", "canonical", "en-US"),
         ),
         localized=(
-            MetadataRepository.LocalizedMovieMetadata("fr-CA", "Godzilla Moins Un"),
-            MetadataRepository.LocalizedMovieMetadata("en-US", "English translation"),
-            MetadataRepository.LocalizedMovieMetadata(
-                "fr", poster_url="https://example.org/fr.jpg"
-            ),
-            MetadataRepository.LocalizedMovieMetadata(
-                "und", poster_url="https://example.org/und.jpg"
-            ),
-            MetadataRepository.LocalizedMovieMetadata(
-                "en", poster_url="https://example.org/en.jpg"
-            ),
+            LocalizedMovieMetadata("fr-CA", "Godzilla Moins Un"),
+            LocalizedMovieMetadata("en-US", "English translation"),
+            LocalizedMovieMetadata("fr", poster_url="https://example.org/fr.jpg"),
+            LocalizedMovieMetadata("und", poster_url="https://example.org/und.jpg"),
+            LocalizedMovieMetadata("en", poster_url="https://example.org/en.jpg"),
         ),
     )
     values = await selected_values(enrichment_status, movies, metadata, movie)
@@ -689,15 +651,11 @@ async def test_title_owned_by_another_film_is_disambiguated_by_year(
     """A remake's title conflict retries once with the release year appended."""
     update = movies.update_metadata.side_effect
     movies.update_metadata.side_effect = [MovieWorkflowConflictError("taken"), update]
-    metadata.movie_details.return_value = MetadataRepository.MetadataBatch(
+    metadata.movie_details.return_value = MetadataBatch(
         (
-            MetadataRepository.MetadataMovie(
+            MetadataMovie(
                 IDENTITY,
-                (
-                    MetadataRepository.TitleFact(
-                        "Sense and Sensibility", "canonical", "en-US"
-                    ),
-                ),
+                (TitleFact("Sense and Sensibility", "canonical", "en-US"),),
                 release_year=1995,
             ),
         )

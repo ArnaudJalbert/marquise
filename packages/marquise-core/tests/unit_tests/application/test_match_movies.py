@@ -17,6 +17,11 @@ from marquise.application.exceptions import (
 from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 
+MetadataBatch = MetadataRepository.MetadataBatch
+MetadataMovie = MetadataRepository.MetadataMovie
+PersonFact = MetadataRepository.PersonFact
+ProviderIdentity = MetadataRepository.ProviderIdentity
+TitleFact = MetadataRepository.TitleFact
 MovieInput = MatchMoviesUseCase.MovieInput
 
 
@@ -32,24 +37,22 @@ class MatchOneMovie:
         return output.matches[0]
 
 
-def person(name: str, aliases: tuple[str, ...] = ()) -> MetadataRepository.PersonFact:
+def person(name: str, aliases: tuple[str, ...] = ()) -> PersonFact:
     """Build verified person evidence without a live provider."""
-    return MetadataRepository.PersonFact(
-        MetadataRepository.ProviderIdentity("fixture", name), name, aliases
-    )
+    return PersonFact(ProviderIdentity("fixture", name), name, aliases)
 
 
 def movie(
     title: str = "Film",
     year: int | None = 2026,
     runtime: int | None = 100,
-    directors: tuple[MetadataRepository.PersonFact, ...] = (),
+    directors: tuple[PersonFact, ...] = (),
     identity: str = "winner",
-) -> MetadataRepository.MetadataMovie:
+) -> MetadataMovie:
     """Build ordered candidate facts."""
-    return MetadataRepository.MetadataMovie(
-        MetadataRepository.ProviderIdentity("fixture", identity),
-        (MetadataRepository.TitleFact(title, "canonical"),),
+    return MetadataMovie(
+        ProviderIdentity("fixture", identity),
+        (TitleFact(title, "canonical"),),
         year,
         runtime,
         directors,
@@ -57,14 +60,14 @@ def movie(
 
 
 def repository(
-    candidates: tuple[MetadataRepository.MetadataMovie, ...],
+    candidates: tuple[MetadataMovie, ...],
 ) -> MetadataRepository:
     """Autospec discovery and return complete candidate details."""
     repo = create_autospec(MetadataRepository, instance=True)
-    repo.search_movies.return_value = MetadataRepository.MetadataBatch(candidates)
-    repo.search_people.return_value = MetadataRepository.MetadataBatch()
-    repo.directed_movies.return_value = MetadataRepository.MetadataBatch()
-    repo.movie_details.side_effect = lambda identity: MetadataRepository.MetadataBatch(
+    repo.search_movies.return_value = MetadataBatch(candidates)
+    repo.search_people.return_value = MetadataBatch()
+    repo.directed_movies.return_value = MetadataBatch()
+    repo.movie_details.side_effect = lambda identity: MetadataBatch(
         tuple(item for item in candidates if item.identity == identity)
     )
     return repo
@@ -106,8 +109,8 @@ async def test_acceptance_examples(
         candidate = replace(
             candidate,
             titles=(
-                MetadataRepository.TitleFact("Other", "canonical"),
-                MetadataRepository.TitleFact(title, "translation", "fr-CA"),
+                TitleFact("Other", "canonical"),
+                TitleFact(title, "translation", "fr-CA"),
             ),
         )
     repo = repository((candidate,))
@@ -182,13 +185,9 @@ async def test_discovery_retry_and_every_director() -> None:
     """La Patrie is found through directed credits after both title searches fail."""
     candidate = movie("Fatherland", directors=(person("Director Name"),))
     repo = repository((candidate,))
-    repo.search_movies.return_value = MetadataRepository.MetadataBatch()
-    repo.search_people.return_value = MetadataRepository.MetadataBatch(
-        candidate.directors
-    )
-    repo.directed_movies.return_value = MetadataRepository.MetadataBatch(
-        (candidate, candidate)
-    )
+    repo.search_movies.return_value = MetadataBatch()
+    repo.search_people.return_value = MetadataBatch(candidate.directors)
+    repo.directed_movies.return_value = MetadataBatch((candidate, candidate))
     result = await MatchOneMovie(repo).execute(
         MovieInput("La Patrie", 2026, ("Director Name",), 100)
     )
@@ -225,13 +224,11 @@ async def test_director_discovery_survives_noisy_title_search() -> None:
     )
     repo = repository((candidate, *noise))
     repo.search_movies.side_effect = [
-        MetadataRepository.MetadataBatch(),
-        MetadataRepository.MetadataBatch(noise),
+        MetadataBatch(),
+        MetadataBatch(noise),
     ]
-    repo.search_people.return_value = MetadataRepository.MetadataBatch(
-        candidate.directors
-    )
-    repo.directed_movies.return_value = MetadataRepository.MetadataBatch((candidate,))
+    repo.search_people.return_value = MetadataBatch(candidate.directors)
+    repo.directed_movies.return_value = MetadataBatch((candidate,))
     result = await MatchOneMovie(repo).execute(
         MovieInput("La Patrie", 2026, ("Pawel Pawlikowski",), 82)
     )
@@ -246,13 +243,9 @@ async def test_director_discovery_survives_noisy_title_search() -> None:
 async def test_lexicographic_ranking(dimension: str) -> None:
     """Earlier evidence wins; exact ties retain provider order."""
     winner = movie(directors=(person("Director Name"),))
-    loser = replace(
-        winner, identity=MetadataRepository.ProviderIdentity("fixture", "loser")
-    )
+    loser = replace(winner, identity=ProviderIdentity("fixture", "loser"))
     if dimension == "title":
-        loser = replace(
-            loser, titles=(MetadataRepository.TitleFact("Other", "canonical"),)
-        )
+        loser = replace(loser, titles=(TitleFact("Other", "canonical"),))
     elif dimension == "year":
         loser = replace(loser, release_year=2025)
     elif dimension == "spelling":
@@ -274,20 +267,20 @@ async def test_provider_equivalence_and_search_noise(provider: str) -> None:
     """Equivalent verified French aliases win despite unrelated search noise."""
     winner = replace(
         movie("Street Fighter"),
-        identity=MetadataRepository.ProviderIdentity(provider, "42"),
+        identity=ProviderIdentity(provider, "42"),
         titles=(
-            MetadataRepository.TitleFact("Street Fighter", "original"),
-            MetadataRepository.TitleFact("Combattant de rue", "alternative"),
+            TitleFact("Street Fighter", "original"),
+            TitleFact("Combattant de rue", "alternative"),
         ),
     )
     noise = replace(
         movie("Street Fighter II"),
-        identity=MetadataRepository.ProviderIdentity(provider, "noise"),
+        identity=ProviderIdentity(provider, "noise"),
     )
     result = await MatchOneMovie(repository((noise, winner))).execute(
         MovieInput("Combattant de rue", 2026)
     )
-    assert result.identity == MetadataRepository.ProviderIdentity(provider, "42")
+    assert result.identity == ProviderIdentity(provider, "42")
 
 
 @pytest.mark.asyncio
@@ -299,7 +292,7 @@ async def test_partial_discovery(
     """Partial searches neither prove absence nor guarantee the best candidate."""
     candidate = movie()
     repo = repository((candidate,))
-    repo.search_movies.return_value = MetadataRepository.MetadataBatch(
+    repo.search_movies.return_value = MetadataBatch(
         (candidate,) if has_candidate else (), complete=False, failure=failure
     )
     use_case = MatchOneMovie(repo)
@@ -316,17 +309,17 @@ async def test_detail_only_translation_and_unfiltered_retry() -> None:
     candidate = movie("Fleak", 2025, 83, (person("Jens Møller"),))
     repo = repository((candidate,))
     repo.search_movies.side_effect = [
-        MetadataRepository.MetadataBatch(),
-        MetadataRepository.MetadataBatch((candidate,)),
+        MetadataBatch(),
+        MetadataBatch((candidate,)),
     ]
     repo.movie_details.side_effect = None
-    repo.movie_details.return_value = MetadataRepository.MetadataBatch(
+    repo.movie_details.return_value = MetadataBatch(
         (
             replace(
                 candidate,
                 titles=(
                     *candidate.titles,
-                    MetadataRepository.TitleFact("Le Monde de Wishy", "translation"),
+                    TitleFact("Le Monde de Wishy", "translation"),
                 ),
             ),
         )
@@ -363,11 +356,9 @@ async def test_discovery_retains_conflicting_codirector() -> None:
     """A credit found through one source director cannot bypass another director."""
     candidate = movie("Fatherland", directors=(person("Director Name"),))
     repo = repository((candidate,))
-    repo.search_movies.return_value = MetadataRepository.MetadataBatch()
-    repo.search_people.return_value = MetadataRepository.MetadataBatch(
-        candidate.directors
-    )
-    repo.directed_movies.return_value = MetadataRepository.MetadataBatch((candidate,))
+    repo.search_movies.return_value = MetadataBatch()
+    repo.search_people.return_value = MetadataBatch(candidate.directors)
+    repo.directed_movies.return_value = MetadataBatch((candidate,))
     result = await MatchOneMovie(repo).execute(
         MovieInput("La Patrie", 2026, ("Director Name", "Other Director"), 100)
     )
@@ -464,12 +455,12 @@ async def test_contained_title_matches_but_ranks_below_an_exact_title() -> None:
     exact = movie("Street Fighter", identity="exact")
     use_case = MatchOneMovie(repository((longer, exact)))
     result = await use_case.execute(MovieInput("Street Fighter", 2026))
-    assert result.identity == MetadataRepository.ProviderIdentity("fixture", "exact")
+    assert result.identity == ProviderIdentity("fixture", "exact")
     only = MatchOneMovie(repository((exact,)))
     contained = await only.execute(
         MovieInput("Street Fighter : le film (version française)", 2026)
     )
-    assert contained.identity == MetadataRepository.ProviderIdentity("fixture", "exact")
+    assert contained.identity == ProviderIdentity("fixture", "exact")
 
 
 @pytest.mark.asyncio
@@ -498,17 +489,11 @@ async def test_incomplete_details_do_not_confirm_a_match(
     candidate = movie(directors=(person("Director Name"),))
     repo = repository((candidate,))
     if discovery == "director":
-        repo.search_movies.return_value = MetadataRepository.MetadataBatch()
-        repo.search_people.return_value = MetadataRepository.MetadataBatch(
-            candidate.directors
-        )
-        repo.directed_movies.return_value = MetadataRepository.MetadataBatch(
-            (candidate,)
-        )
+        repo.search_movies.return_value = MetadataBatch()
+        repo.search_people.return_value = MetadataBatch(candidate.directors)
+        repo.directed_movies.return_value = MetadataBatch((candidate,))
     repo.movie_details.side_effect = None
-    repo.movie_details.return_value = MetadataRepository.MetadataBatch(
-        (candidate,), complete=False
-    )
+    repo.movie_details.return_value = MetadataBatch((candidate,), complete=False)
     result = await MatchOneMovie(repo).execute(MovieInput("Film", 2026, directors, 100))
     expected = "incomplete" if discovery == "title" or directors else "unmatched"
     assert result.status == expected
@@ -521,10 +506,8 @@ async def test_hydration_priority_preserves_provider_tie_order() -> None:
     first = movie("Other", identity="first")
     second = movie("Film", identity="second")
     repo = repository((first, second))
-    translated = replace(
-        first, titles=(MetadataRepository.TitleFact("Film", "translation"),)
-    )
-    repo.movie_details.side_effect = lambda identity: MetadataRepository.MetadataBatch(
+    translated = replace(first, titles=(TitleFact("Film", "translation"),))
+    repo.movie_details.side_effect = lambda identity: MetadataBatch(
         (translated if identity == first.identity else second,)
     )
     result = await MatchOneMovie(repo).execute(MovieInput("Film", 2026, (), 100))
@@ -592,17 +575,17 @@ def test_movie_input_rejects_wrong_types(fields: dict) -> None:
 
 def _failing_details(
     repo: MetadataRepository,
-    bad: MetadataRepository.ProviderIdentity,
+    bad: ProviderIdentity,
     failure: MetadataFailure,
 ) -> None:
     """Make one candidate's detail lookup fail while the others succeed."""
     good = repo.movie_details.side_effect
 
     def details(
-        identity: MetadataRepository.ProviderIdentity,
-    ) -> MetadataRepository.MetadataBatch[MetadataRepository.MetadataMovie]:
+        identity: ProviderIdentity,
+    ) -> MetadataBatch[MetadataMovie]:
         if identity == bad:
-            return MetadataRepository.MetadataBatch(complete=False, failure=failure)
+            return MetadataBatch(complete=False, failure=failure)
         return good(identity)
 
     repo.movie_details.side_effect = details
@@ -680,7 +663,7 @@ async def test_bad_search_data_skips_only_that_movie(
 ) -> None:
     """A search answering with bad data leaves the movie uncertain."""
     repo = repository(())
-    repo.search_movies.return_value = MetadataRepository.MetadataBatch(
+    repo.search_movies.return_value = MetadataBatch(
         complete=False, failure=failure_type("bad")
     )
     result = await MatchOneMovie(repo).execute(

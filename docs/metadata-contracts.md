@@ -100,5 +100,5 @@ with reasons and no writes. This contract grants no live merge approval.
 Imports, factory composition and CLI commands use these contracts. Offline tests
 can copy the autospec examples in
 `packages/marquise-core/tests/unit_tests/application/repositories/` and
-`packages/marquise-core/tests/unit_tests/application/use_cases/test_movie_enrichment.py`.
+`packages/marquise-core/tests/unit_tests/application/test_enrich_movie.py`.
 No live provider or database is needed to exercise those seams.
