@@ -60,10 +60,10 @@ async def _delete_sources(factory: MarquiseFactory, source_names: list[str]) -> 
 
 async def _delete_source(factory: MarquiseFactory, source_name: str) -> None:
     """Delete one source and report its successful removal."""
-    delete_source_use_case = factory.sources.delete_source_use_case
+    delete_source_command = factory.sources.delete_source_command
     await run_spinner(
-        delete_source_use_case.execute(
-            delete_source_use_case.InputData(source_name=source_name)
+        delete_source_command.execute(
+            delete_source_command.InputData(source_name=source_name)
         ),
         description=f"Removing {source_name}...",
     )

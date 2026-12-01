@@ -11,7 +11,7 @@ import pytest
 from conftest import FactorySession, mock_use_case, patch_factory_session
 from marquise import (
     CreateSourceUseCase,
-    DeleteSourceUseCase,
+    DeleteSourceCommand,
     ListRegistrySourcesQuery,
     ListSourcesQuery,
     SourceAlreadyExistsError,
@@ -36,7 +36,7 @@ def source_factory(mock_factory: MagicMock) -> MagicMock:
     mock_factory.sources.list_registry_sources_query = registry
     mock_factory.sources.list_sources_query = listing
     mock_factory.sources.create_source_use_case = mock_use_case(CreateSourceUseCase)
-    mock_factory.sources.delete_source_use_case = mock_use_case(DeleteSourceUseCase)
+    mock_factory.sources.delete_source_command = mock_use_case(DeleteSourceCommand)
     return mock_factory
 
 
@@ -106,7 +106,7 @@ def test_unregister_missing_source_stops_remaining_deletions(
 ) -> None:
     """A missing second source exits non-zero before removing the third."""
     _show_sources(source_factory, _REGISTERED_SOURCES)
-    source_factory.sources.delete_source_use_case.execute.side_effect = [
+    source_factory.sources.delete_source_command.execute.side_effect = [
         None,
         SourceNotFoundError("second was not found"),
         None,
@@ -148,7 +148,7 @@ _REGISTERED_SOURCES = [
 
 _OPERATION_BY_COMMAND = {
     "register": "create_source_use_case",
-    "unregister": "delete_source_use_case",
+    "unregister": "delete_source_command",
 }
 
 
