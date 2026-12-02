@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 import pytest
 
 from marquise import (
-    AssignSourceUseCase,
+    AssignSourceCommand,
     CinemaAlreadyExistsError,
     CinemaIdAlreadyExistsError,
     CreateCinemaCommand,
@@ -91,13 +91,13 @@ async def test_cinema_create_assigns_source_after_success(
 ) -> None:
     """Verify successful creation can assign a selected source."""
     create_command = _mock_create_command(response=_created_cinema())
-    assign_use_case = create_autospec(AssignSourceUseCase, instance=True)
-    assign_use_case.execute = AsyncMock(
+    assign_command = create_autospec(AssignSourceCommand, instance=True)
+    assign_command.execute = AsyncMock(
         return_value=SimpleNamespace(cinema_id="cin-001", source_name="cineplex")
     )
     mock_factory.cinemas.create_cinema_command = create_command
     mock_factory.cinemas.get_cinema_query = _mock_get_cinema_query()
-    mock_factory.sources.assign_source_use_case = assign_use_case
+    mock_factory.sources.assign_source_command = assign_command
 
     with (
         patch(
@@ -123,10 +123,10 @@ async def test_cinema_create_assigns_source_after_success(
     assert request.address is None
     assert request.city is None
     assert request.website is None
-    assign_use_case.InputData.assert_called_once_with(
+    assign_command.InputData.assert_called_once_with(
         cinema_id="cin-001", source_name="cineplex"
     )
-    assign_use_case.execute.assert_awaited_once()
+    assign_command.execute.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -135,10 +135,10 @@ async def test_cinema_create_declines_source_assignment(
 ) -> None:
     """Verify declining source assignment leaves cinema created."""
     create_command = _mock_create_command(response=_created_cinema())
-    assign_use_case = create_autospec(AssignSourceUseCase, instance=True)
+    assign_command = create_autospec(AssignSourceCommand, instance=True)
     mock_factory.cinemas.create_cinema_command = create_command
     mock_factory.cinemas.get_cinema_query = _mock_get_cinema_query()
-    mock_factory.sources.assign_source_use_case = assign_use_case
+    mock_factory.sources.assign_source_command = assign_command
 
     with (
         patch(
@@ -159,7 +159,7 @@ async def test_cinema_create_declines_source_assignment(
         )
 
     select_source.assert_not_awaited()
-    assign_use_case.execute.assert_not_awaited()
+    assign_command.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -168,11 +168,11 @@ async def test_cinema_create_assignment_failure(
 ) -> None:
     """Verify source assignment errors are reported after creation."""
     create_command = _mock_create_command(response=_created_cinema())
-    assign_use_case = create_autospec(AssignSourceUseCase, instance=True)
-    assign_use_case.execute = AsyncMock(side_effect=ValueError("Source unavailable"))
+    assign_command = create_autospec(AssignSourceCommand, instance=True)
+    assign_command.execute = AsyncMock(side_effect=ValueError("Source unavailable"))
     mock_factory.cinemas.create_cinema_command = create_command
     mock_factory.cinemas.get_cinema_query = _mock_get_cinema_query()
-    mock_factory.sources.assign_source_use_case = assign_use_case
+    mock_factory.sources.assign_source_command = assign_command
 
     with (
         patch(
@@ -259,10 +259,10 @@ async def test_cinema_create_read_back_failure_propagates(
     create_command = _mock_create_command(response=_created_cinema())
     get_cinema_query = _mock_get_cinema_query()
     get_cinema_query.execute.side_effect = RuntimeError("database unavailable")
-    assign_use_case = create_autospec(AssignSourceUseCase, instance=True)
+    assign_command = create_autospec(AssignSourceCommand, instance=True)
     mock_factory.cinemas.create_cinema_command = create_command
     mock_factory.cinemas.get_cinema_query = get_cinema_query
-    mock_factory.sources.assign_source_use_case = assign_use_case
+    mock_factory.sources.assign_source_command = assign_command
 
     with pytest.raises(RuntimeError, match="database unavailable"):
         await run_create(
@@ -274,4 +274,4 @@ async def test_cinema_create_read_back_failure_propagates(
         )
 
     create_command.execute.assert_awaited_once()
-    assign_use_case.execute.assert_not_awaited()
+    assign_command.execute.assert_not_awaited()

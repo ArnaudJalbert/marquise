@@ -30,7 +30,7 @@ EXPECTED_PUBLIC_SURFACE: set[str] = {
     "BrowseScreeningMoviesQuery",
     "CountScreeningDaysQuery",
     "ApplicationError",
-    "AssignSourceUseCase",
+    "AssignSourceCommand",
     "CinemaAlreadyExistsError",
     "CinemaIdAlreadyExistsError",
     "CinemaNotFoundError",
