@@ -53,7 +53,7 @@ EXPECTED_PUBLIC_SURFACE: set[str] = {
     "ListCinemaSourceAssignmentsQuery",
     "create_factory_session",
     "ListCinemasQuery",
-    "ListMoviesUseCase",
+    "ListMoviesQuery",
     "ListRegistrySourcesQuery",
     "ListSourcesQuery",
     "MarquiseFactory",

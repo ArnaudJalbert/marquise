@@ -21,6 +21,7 @@ from marquise.application.queries.list_cinema_source_assignments import (
     ListCinemaSourceAssignmentsQuery,
 )
 from marquise.application.queries.list_cinemas import ListCinemasQuery
+from marquise.application.queries.list_movies import ListMoviesQuery
 from marquise.application.queries.list_sources import ListSourcesQuery
 from marquise.application.queries.search_screenings import SearchScreeningsQuery
 from marquise.infrastructure.postgres.gateways.cinema import PostgresCinemaGateway
@@ -105,13 +106,21 @@ def build_get_cinema_query(pool: asyncpg.Pool, schema: str) -> GetCinemaQuery:
     return GetCinemaQuery(cinema_reader=_build_cinema_reader(pool, schema))
 
 
+def _build_movie_reader(pool: asyncpg.Pool, schema: str) -> PostgresMovieReader:
+    """Build the movie display reader."""
+    return PostgresMovieReader(
+        gateway=PostgresMovieReadGateway(pool=pool, schema=schema)
+    )
+
+
 def build_get_movie_query(pool: asyncpg.Pool, schema: str) -> GetMovieQuery:
     """Build the single-movie query with its display reader."""
-    return GetMovieQuery(
-        movie_reader=PostgresMovieReader(
-            gateway=PostgresMovieReadGateway(pool=pool, schema=schema)
-        )
-    )
+    return GetMovieQuery(movie_reader=_build_movie_reader(pool, schema))
+
+
+def build_list_movies_query(pool: asyncpg.Pool, schema: str) -> ListMoviesQuery:
+    """Build the movie listing query with its display reader."""
+    return ListMoviesQuery(movie_reader=_build_movie_reader(pool, schema))
 
 
 def build_list_cinemas_query(pool: asyncpg.Pool, schema: str) -> ListCinemasQuery:
