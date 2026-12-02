@@ -32,7 +32,7 @@ Group adapters by the application port they implement. Put a new adapter in the 
 
 Infrastructure implements the gateway protocols: `infrastructure/postgres/` (config, pool, database, `gateways/`), `infrastructure/sources/<name>.py` (one scraper each), `infrastructure/metadata/tmdb.py`, and `infrastructure/di/`.
 
-- Gateway protocols live in `interface_adapters/gateways/`. Infrastructure imports contracts from there and nowhere else.
+- Gateway protocols live in `interface_adapters/gateways/`. Infrastructure imports contracts from there and nowhere else. Exception until moved: `CinemaReadGateway` and `SourceDefinitionReadGateway` still sit in `interface_adapters/readers/`.
 - Gateways take `asyncpg.Pool` and a `schema: str` with no default. Only `infrastructure/` imports `asyncpg`. **Enforced:** `test_import_boundary.py`.
 - Each scraper has its own protocol in `gateways/<name>_scraper.py` with its real arguments. See [docs/sources.md](../../sources.md).
 
