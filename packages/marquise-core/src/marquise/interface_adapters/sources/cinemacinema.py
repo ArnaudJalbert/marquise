@@ -10,8 +10,8 @@ from datetime import datetime
 
 from marquise.application.sources import MovieEnrichmentData, ShowtimeRow
 from marquise.domain.entities import Cinema
-from marquise.interface_adapters.gateways.showtime_source import (
-    ShowtimeSource,
+from marquise.interface_adapters.gateways.cinemacinema_scraper import (
+    CinemaCinemaScraper,
 )
 from marquise.interface_adapters.sources.showtime_parser import (
     to_movie_enrichment,
@@ -38,7 +38,7 @@ class CinemaCinemaAdapter:
         The ``CinemaCinemaSource`` instance to delegate to (injected).
     """
 
-    def __init__(self, source: ShowtimeSource) -> None:
+    def __init__(self, source: CinemaCinemaScraper) -> None:
         self._source = source
 
     async def fetch_showtimes(

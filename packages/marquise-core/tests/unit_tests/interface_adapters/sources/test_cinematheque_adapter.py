@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
+from unittest.mock import NonCallableMagicMock, create_autospec
 
 import pytest
 
 from marquise.application.sources import MovieEnrichmentData
 from marquise.domain.entities import Cinema
 from marquise.domain.value_objects import CinemaId
+from marquise.interface_adapters.gateways.cinematheque_scraper import (
+    CinemathequeScraper,
+)
 from marquise.interface_adapters.sources.cinematheque import (
     CinemathequeAdapter,
 )
@@ -25,15 +28,15 @@ def sample_cinema() -> Cinema:
 
 
 @pytest.fixture
-def mock_source() -> AsyncMock:
+def mock_source() -> NonCallableMagicMock:
     """Provide a mocked CinemathequeSource."""
-    return AsyncMock()
+    return create_autospec(CinemathequeScraper, instance=True)
 
 
 @pytest.mark.asyncio
 async def test_fetch_showtimes_delegates_to_source(
     sample_cinema: Cinema,
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify start/end dates pass through untouched (no cinema-name mapping)."""
     start = datetime(2026, 7, 9, tzinfo=UTC)
@@ -52,7 +55,7 @@ async def test_fetch_showtimes_delegates_to_source(
 
 @pytest.mark.asyncio
 async def test_fetch_movie_detail_delegates_to_source(
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify the identifier passes straight through to the source."""
     mock_source.fetch_movie_detail.return_value = {"description": "A film"}
@@ -66,7 +69,7 @@ async def test_fetch_movie_detail_delegates_to_source(
 
 @pytest.mark.asyncio
 async def test_fetch_movie_detail_returns_none(
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify None passes through when the source finds no enrichment data."""
     mock_source.fetch_movie_detail.return_value = None
