@@ -1,19 +1,25 @@
 """Import boundary enforcement test.
 
 Uses AST scanning to verify that Python files under ``apps/`` never import
-from ``marquise`` private internals.
+from ``marquise`` private internals, that ``interface_adapters`` never imports
+``asyncpg``, and that ``domain`` and ``application`` import no third-party
+package outside the allowlist.
 """
 
 from __future__ import annotations
 
 import ast
+import sys
 import textwrap
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 APPS_DIR = REPO_ROOT / "apps"
 
+CORE_SRC = REPO_ROOT / "packages" / "marquise-core" / "src" / "marquise"
+
 FORBIDDEN_PREFIX = "marquise."
+INNER_LAYER_THIRD_PARTY_ALLOWLIST = frozenset({"rapidfuzz"})
 
 
 def _extract_imports_from_file(filepath: Path) -> list[str]:
@@ -27,7 +33,7 @@ def _extract_imports_from_file(filepath: Path) -> list[str]:
             for alias in node.names:
                 imports.append(alias.name)
         elif isinstance(node, ast.ImportFrom):
-            if node.module:
+            if node.module and node.level == 0:
                 imports.append(node.module)
     return imports
 
@@ -49,6 +55,28 @@ def _scan_directory_for_forbidden_imports(directory: Path) -> list[str]:
             if mod.startswith(FORBIDDEN_PREFIX):
                 details.append(f"  {rel}: imports '{mod}'")
                 break
+    return details
+
+
+def _scan_directory_for_third_party_imports(
+    directory: Path, allowed: frozenset[str]
+) -> list[str]:
+    """Scan .py files for third-party top-level imports outside ``allowed``.
+
+    Args:
+        directory: The layer directory to scan.
+        allowed: Top-level package names the layer may import.
+
+    Returns:
+        A list of human-readable violation descriptions.
+    """
+    permitted = sys.stdlib_module_names | allowed | {"marquise"}
+    details: list[str] = []
+    for py_file in directory.rglob("*.py"):
+        rel = py_file.relative_to(directory)
+        for mod in _extract_imports_from_file(py_file):
+            if mod.split(".")[0] not in permitted:
+                details.append(f"  {rel}: imports '{mod}'")
     return details
 
 
@@ -92,3 +120,39 @@ def test_scanner_allows_public_surface_imports(tmp_path: Path) -> None:
 
     details = _scan_directory_for_forbidden_imports(clean_dir)
     assert not details, f"Public surface imports should be allowed, but got: {details}"
+
+
+def test_interface_adapters_does_not_import_asyncpg() -> None:
+    """Verify interface_adapters reaches the database only through gateways."""
+    details = _scan_directory_for_third_party_imports(
+        CORE_SRC / "interface_adapters", frozenset({"asyncpg"})
+    )
+    asyncpg_imports = [d for d in details if "'asyncpg" in d]
+    assert not asyncpg_imports, "asyncpg imported in interface_adapters:\n" + "\n".join(
+        asyncpg_imports
+    )
+
+
+def test_domain_and_application_import_only_allowlisted_third_party() -> None:
+    """Verify domain and application import no third-party package but rapidfuzz."""
+    details = [
+        f"{layer}{detail}"
+        for layer in ("domain", "application")
+        for detail in _scan_directory_for_third_party_imports(
+            CORE_SRC / layer, INNER_LAYER_THIRD_PARTY_ALLOWLIST
+        )
+    ]
+    assert not details, "Third-party imports in inner layers:\n" + "\n".join(details)
+
+
+def test_third_party_scanner_catches_unlisted_package(tmp_path: Path) -> None:
+    """Verify the scanner flags third-party imports, not stdlib or relative ones."""
+    (tmp_path / "bad.py").write_text("import asyncpg\nimport os\nfrom . import x\n")
+    (tmp_path / "ok.py").write_text("from rapidfuzz.distance import Levenshtein\n")
+
+    details = _scan_directory_for_third_party_imports(
+        tmp_path, frozenset({"rapidfuzz"})
+    )
+
+    assert len(details) == 1
+    assert "bad.py" in details[0] and "asyncpg" in details[0]
