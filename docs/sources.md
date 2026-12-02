@@ -61,8 +61,11 @@ Showtimes must emit UTC ISO 8601 timestamps — use
 3. Add adapter under `interface_adapters/sources/<name>.py`
    implementing `SourceAdapter` (see `base.py`) and taking the protocol. Pass
    scraper output through `to_showtime_rows` and `to_movie_enrichment` from `showtime_parser.py`.
-4. Register in `infrastructure/di/source_registry.py`.
+4. Register in `infrastructure/di/source_registry.py`. This wiring is the only
+   check that the scraper matches its protocol: `ty check` in CI fails there on
+   drift.
 5. Unit-test the adapter with `create_autospec(<Name>Scraper, instance=True)`.
+   This checks the adapter against the protocol, not the real scraper.
 6. Add integration coverage only if the scraper needs real network validation.
 
 Do not put HTTP or SQL in use cases or repository adapters.
