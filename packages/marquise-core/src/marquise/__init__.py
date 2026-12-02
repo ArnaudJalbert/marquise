@@ -46,6 +46,7 @@ from marquise.application.queries.list_cinema_source_assignments import (
     ListCinemaSourceAssignmentsQuery,
 )
 from marquise.application.queries.list_cinemas import ListCinemasQuery
+from marquise.application.queries.list_movies import ListMoviesQuery
 from marquise.application.queries.list_registry_sources import (
     ListRegistrySourcesQuery,
 )
@@ -62,7 +63,6 @@ from marquise.application.use_cases.create_source import CreateSourceUseCase
 from marquise.application.use_cases.delete_cinema import DeleteCinemaCommand
 from marquise.application.use_cases.delete_source import DeleteSourceUseCase
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
-from marquise.application.use_cases.list_movies import ListMoviesUseCase
 from marquise.application.use_cases.merge_movies import MergeMoviesUseCase
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
 from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
@@ -113,7 +113,7 @@ __all__ = [
     "create_factory_session",
     "ListCinemaSourceAssignmentsQuery",
     "ListCinemasQuery",
-    "ListMoviesUseCase",
+    "ListMoviesQuery",
     "ListRegistrySourcesQuery",
     "ListSourcesQuery",
     "MarquiseFactory",

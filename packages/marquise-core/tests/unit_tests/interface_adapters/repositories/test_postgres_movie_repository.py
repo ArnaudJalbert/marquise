@@ -8,7 +8,6 @@ import pytest
 
 from marquise.domain.entities import Movie
 from marquise.domain.value_objects import MovieId
-from marquise.interface_adapters.gateways.base import GatewayPage
 from marquise.interface_adapters.gateways.movie import MovieGateway
 from marquise.interface_adapters.repositories.movie_repository import (
     PostgresMovieRepository,
@@ -133,34 +132,6 @@ async def test_find_by_tmdb_id_missing() -> None:
     gateway = create_autospec(MovieGateway, instance=True)
     gateway.find_by_tmdb_id.return_value = None
     assert await PostgresMovieRepository(gateway).find_by_tmdb_id("999") is None
-
-
-@pytest.mark.asyncio
-async def test_find_by_ids(gateway_dict: dict) -> None:
-    """Test find_by_ids maps gateway rows to entities and passes plain ids."""
-    mock_gateway = create_autospec(MovieGateway, instance=True)
-    mock_gateway.find_by_ids.return_value = [gateway_dict]
-
-    repo = PostgresMovieRepository(gateway=mock_gateway)
-    result = await repo.find_by_ids(
-        [MovieId(value="mov-123"), MovieId(value="mov-999")]
-    )
-
-    assert len(result) == 1
-    assert result[0].id == MovieId(value="mov-123")
-    mock_gateway.find_by_ids.assert_awaited_once_with(movie_ids=["mov-123", "mov-999"])
-
-
-@pytest.mark.asyncio
-async def test_find_by_ids_omits_missing(gateway_dict: dict) -> None:
-    """Test find_by_ids returns an empty list when no ids match."""
-    mock_gateway = create_autospec(MovieGateway, instance=True)
-    mock_gateway.find_by_ids.return_value = []
-
-    repo = PostgresMovieRepository(gateway=mock_gateway)
-    result = await repo.find_by_ids([MovieId(value="missing")])
-
-    assert result == []
 
 
 @pytest.mark.asyncio
@@ -298,66 +269,3 @@ async def test_exists_by_id_missing() -> None:
     result = await repo.exists_by_id(MovieId(value="mov-999"))
 
     assert result is False
-
-
-@pytest.mark.asyncio
-async def test_find_all_without_filter(gateway_dict: dict) -> None:
-    """Verify find_all without filter returns all mapped movies."""
-    mock_gateway = create_autospec(MovieGateway, instance=True)
-    mock_gateway.find_all.return_value = GatewayPage(rows=[gateway_dict], total=1)
-
-    repo = PostgresMovieRepository(gateway=mock_gateway)
-    result = await repo.find_all()
-
-    assert len(result.items) == 1
-    assert result.items[0].title == "Inception"
-    assert result.total == 1
-    mock_gateway.find_all.assert_awaited_once_with(
-        title_filter=None, limit=None, offset=0
-    )
-
-
-@pytest.mark.asyncio
-async def test_find_all_with_filter(gateway_dict: dict) -> None:
-    """Verify find_all with filter delegates the filter to the gateway."""
-    mock_gateway = create_autospec(MovieGateway, instance=True)
-    mock_gateway.find_all.return_value = GatewayPage(rows=[gateway_dict], total=1)
-
-    result = await PostgresMovieRepository(gateway=mock_gateway).find_all(
-        title_filter="Incep"
-    )
-
-    assert len(result.items) == 1
-    assert result.items[0].title == "Inception"
-    mock_gateway.find_all.assert_awaited_once_with(
-        title_filter="Incep", limit=None, offset=0
-    )
-
-
-@pytest.mark.asyncio
-async def test_find_all_with_pagination(gateway_dict: dict) -> None:
-    """Verify find_all forwards limit/offset and surfaces the gateway's total."""
-    mock_gateway = create_autospec(MovieGateway, instance=True)
-    mock_gateway.find_all.return_value = GatewayPage(rows=[gateway_dict], total=50)
-
-    result = await PostgresMovieRepository(gateway=mock_gateway).find_all(
-        limit=1, offset=5
-    )
-
-    assert len(result.items) == 1
-    assert result.total == 50
-    mock_gateway.find_all.assert_awaited_once_with(title_filter=None, limit=1, offset=5)
-
-
-@pytest.mark.asyncio
-async def test_find_all_returns_empty_page() -> None:
-    """Verify find_all returns an empty page when no rows match."""
-    mock_gateway = create_autospec(MovieGateway, instance=True)
-    mock_gateway.find_all.return_value = GatewayPage(rows=[], total=0)
-
-    result = await PostgresMovieRepository(gateway=mock_gateway).find_all(
-        title_filter="Nonexistent"
-    )
-
-    assert result.items == []
-    assert result.total == 0
