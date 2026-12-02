@@ -37,7 +37,7 @@ from marquise.application.queries.list_registry_sources import (
 )
 from marquise.application.queries.list_sources import ListSourcesQuery
 from marquise.application.queries.search_screenings import SearchScreeningsQuery
-from marquise.application.use_cases.assign_source import AssignSourceUseCase
+from marquise.application.use_cases.assign_source import AssignSourceCommand
 from marquise.application.use_cases.create_cinema import CreateCinemaCommand
 from marquise.application.use_cases.create_source import CreateSourceUseCase
 from marquise.application.use_cases.delete_cinema import DeleteCinemaCommand
@@ -93,7 +93,7 @@ def database() -> MagicMock:
         ("sources.create_source_use_case", CreateSourceUseCase),
         ("sources.list_sources_query", ListSourcesQuery),
         ("sources.delete_source_use_case", DeleteSourceUseCase),
-        ("sources.assign_source_use_case", AssignSourceUseCase),
+        ("sources.assign_source_command", AssignSourceCommand),
         ("sources.unassign_source_use_case", UnassignSourceUseCase),
         ("sources.get_cinema_source_query", GetCinemaSourceQuery),
         (

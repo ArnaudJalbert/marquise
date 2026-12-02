@@ -1,7 +1,8 @@
-"""Assign source to cinema use case."""
+"""Command: assign a showtime source to a cinema."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from marquise.application.exceptions import (
@@ -14,12 +15,14 @@ from marquise.application.repositories import (
     CinemaSourceAssignmentRepository,
     SourceDefinitionRepository,
 )
-from marquise.domain.entities import CinemaSourceAssignment
+from marquise.domain.entities import Cinema, CinemaSourceAssignment, SourceDefinition
 from marquise.domain.value_objects import CinemaId, SourceName
 
+logger = logging.getLogger(__name__)
 
-class AssignSourceUseCase:
-    """Use case for assigning a showtime source to a cinema."""
+
+class AssignSourceCommand:
+    """Assign a showtime source to a cinema that has none yet."""
 
     @dataclass(frozen=True, slots=True)
     class InputData:
@@ -37,8 +40,13 @@ class AssignSourceUseCase:
             """Validate input data.
 
             Raises:
-                ValueError: If ``cinema_id`` or ``source_name`` is empty.
+                TypeError: If cinema_id or source_name is not a string.
+                ValueError: If cinema_id or source_name is empty.
             """
+            if not isinstance(self.cinema_id, str):
+                raise TypeError("cinema_id must be a string")
+            if not isinstance(self.source_name, str):
+                raise TypeError("source_name must be a string")
             if not self.cinema_id.strip():
                 raise ValueError("cinema_id must not be empty")
             if not self.source_name.strip():
@@ -46,7 +54,7 @@ class AssignSourceUseCase:
 
     @dataclass(frozen=True, slots=True)
     class OutputData:
-        """Output data returned after successful source assignment.
+        """Output data returned after a successful assignment.
 
         Attributes:
             cinema_id: The ID of the cinema.
@@ -62,28 +70,25 @@ class AssignSourceUseCase:
         source_definition_repository: SourceDefinitionRepository,
         assignment_repository: CinemaSourceAssignmentRepository,
     ) -> None:
-        """Initialize the use case.
+        """Initialize the command.
 
         Args:
             cinema_repository: Repository for cinema lookups.
             source_definition_repository: Repository for source definition lookups.
             assignment_repository: Repository for assignment persistence.
         """
-        self.cinema_repository = cinema_repository
-        self.source_definition_repository = source_definition_repository
-        self.assignment_repository = assignment_repository
+        self._cinema_repository = cinema_repository
+        self._source_definition_repository = source_definition_repository
+        self._assignment_repository = assignment_repository
 
     async def execute(self, input_data: InputData) -> OutputData:
-        """Assign a source to a cinema.
-
-        Validates that both the cinema and source exist, and that
-        no existing assignment conflicts.
+        """Assign a source to a cinema that has none yet.
 
         Args:
-            input_data: The input data containing cinema_id and source_name.
+            input_data: The cinema ID and the name of the source to assign.
 
         Returns:
-            The output data confirming the assignment.
+            The IDs of the cinema and the assigned source.
 
         Raises:
             CinemaNotFoundError: If the cinema does not exist.
@@ -91,36 +96,35 @@ class AssignSourceUseCase:
             CinemaSourceAssignmentAlreadyExistsError: If the cinema
                 already has a source assigned.
         """
-        cinema_id = CinemaId(value=input_data.cinema_id)
-        source_name = SourceName(value=input_data.source_name)
+        cinema = await self._require_cinema(CinemaId(value=input_data.cinema_id))
+        source = await self._require_source(SourceName(value=input_data.source_name))
+        await self._require_no_assignment(cinema.id)
+        await self._assignment_repository.assign(
+            CinemaSourceAssignment(cinema=cinema, source=source)
+        )
+        logger.info("Assigned source %s to cinema %s", source.name, cinema.id)
+        return self.OutputData(cinema_id=cinema.id.value, source_name=source.name.value)
 
-        cinema = await self.cinema_repository.find_by_id(cinema_id)
+    async def _require_cinema(self, cinema_id: CinemaId) -> Cinema:
+        cinema = await self._cinema_repository.find_by_id(cinema_id)
         if cinema is None:
             raise CinemaNotFoundError(
-                f"A cinema with ID '{input_data.cinema_id}' was not found"
+                f"A cinema with ID '{cinema_id.value}' was not found"
             )
+        return cinema
 
-        source = await self.source_definition_repository.find_by_name(source_name)
+    async def _require_source(self, source_name: SourceName) -> SourceDefinition:
+        source = await self._source_definition_repository.find_by_name(source_name)
         if source is None:
             raise SourceNotFoundError(
-                f"A source with name '{input_data.source_name}' was not found"
+                f"A source with name '{source_name.value}' was not found"
             )
+        return source
 
-        existing = await self.assignment_repository.find_by_cinema_id(cinema_id)
+    async def _require_no_assignment(self, cinema_id: CinemaId) -> None:
+        existing = await self._assignment_repository.find_by_cinema_id(cinema_id)
         if existing is not None:
             raise CinemaSourceAssignmentAlreadyExistsError(
                 f"Source '{existing.source.name}' is already assigned to"
-                f" cinema '{input_data.cinema_id}'"
+                f" cinema '{cinema_id.value}'"
             )
-
-        assignment = CinemaSourceAssignment(
-            cinema=cinema,
-            source=source,
-        )
-
-        saved = await self.assignment_repository.assign(assignment)
-
-        return self.OutputData(
-            cinema_id=str(saved.cinema.id),
-            source_name=str(saved.source.name),
-        )

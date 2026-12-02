@@ -65,7 +65,7 @@ from marquise.application.queries.list_registry_sources import (
 )
 from marquise.application.queries.list_sources import ListSourcesQuery
 from marquise.application.queries.search_screenings import SearchScreeningsQuery
-from marquise.application.use_cases.assign_source import AssignSourceUseCase
+from marquise.application.use_cases.assign_source import AssignSourceCommand
 from marquise.application.use_cases.create_cinema import CreateCinemaCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
 from marquise.application.use_cases.create_source import CreateSourceUseCase
@@ -106,7 +106,7 @@ __all__ = [
     "BrowseScreeningMoviesQuery",
     "CountScreeningDaysQuery",
     "ApplicationError",
-    "AssignSourceUseCase",
+    "AssignSourceCommand",
     "CinemaAlreadyExistsError",
     "CinemaIdAlreadyExistsError",
     "CinemaNotFoundError",
