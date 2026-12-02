@@ -4,10 +4,6 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from marquise.interface_adapters.gateways.base import GatewayPage
-
-__all__ = ["GatewayPage", "MovieGateway"]
-
 
 class MovieGateway(Protocol):
     """Protocol for movie data access.
@@ -71,18 +67,6 @@ class MovieGateway(Protocol):
         """Find a movie by its TMDB film id, or return None."""
         ...
 
-    async def find_by_ids(self, movie_ids: list[str]) -> list[dict]:
-        """Find movies by a list of IDs.
-
-        Args:
-            movie_ids: The unique identifiers to look up.
-
-        Returns:
-            A dict per matching row. IDs with no matching row are silently
-            omitted.
-        """
-        ...
-
     async def find_by_title(self, title: str) -> dict | None:
         """Find a movie by title, case-insensitively.
 
@@ -113,25 +97,5 @@ class MovieGateway(Protocol):
 
         Returns:
             True if a row with that ID exists, False otherwise.
-        """
-        ...
-
-    async def find_all(
-        self,
-        title_filter: str | None = None,
-        limit: int | None = None,
-        offset: int = 0,
-    ) -> GatewayPage:
-        """Retrieve movies, optionally filtered by title and paginated.
-
-        Args:
-            title_filter: An optional substring to match against movie
-                titles (case-insensitive). If None, all movies are returned.
-            limit: Max number of rows to return. If None, all matching rows
-                are returned unbounded.
-            offset: Number of matching rows to skip before returning results.
-
-        Returns:
-            A ``GatewayPage`` with the matching rows and the total count.
         """
         ...

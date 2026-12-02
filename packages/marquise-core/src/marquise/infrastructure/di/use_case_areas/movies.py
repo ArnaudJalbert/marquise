@@ -8,7 +8,7 @@ import asyncpg
 
 from marquise.application.queries.get_movie import GetMovieQuery
 from marquise.application.queries.get_movie_screenings import GetMovieScreeningsQuery
-from marquise.application.use_cases.list_movies import ListMoviesUseCase
+from marquise.application.queries.list_movies import ListMoviesQuery
 from marquise.application.use_cases.merge_movies import MergeMoviesUseCase
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
 from marquise.infrastructure.di.import_use_cases import (
@@ -18,19 +18,16 @@ from marquise.infrastructure.di.import_use_cases import (
 from marquise.infrastructure.di.queries import (
     build_get_movie_query,
     build_get_movie_screenings_query,
+    build_list_movies_query,
 )
 from marquise.infrastructure.postgres.config.settings import Settings
-from marquise.infrastructure.postgres.gateways.movie import PostgresMovieGateway
-from marquise.interface_adapters.repositories.movie_repository import (
-    PostgresMovieRepository,
-)
 
 
 @dataclass(frozen=True, slots=True)
 class MovieUseCases:
     """Wired use cases and queries that read, refresh and merge movies."""
 
-    list_movies_use_case: ListMoviesUseCase
+    list_movies_query: ListMoviesQuery
     get_movie_query: GetMovieQuery
     get_movie_screenings_query: GetMovieScreeningsQuery
     refresh_movies_use_case: RefreshMoviesUseCase
@@ -45,13 +42,10 @@ def build_movie_use_cases(pool: asyncpg.Pool, settings: Settings) -> MovieUseCas
         settings: Settings that name the database schema and the TMDB API key.
 
     Returns:
-        The movie use cases, all sharing one movie repository.
+        The movie use cases and queries.
     """
-    movie_repository = PostgresMovieRepository(
-        gateway=PostgresMovieGateway(pool=pool, schema=settings.schema)
-    )
     return MovieUseCases(
-        list_movies_use_case=ListMoviesUseCase(movie_repository=movie_repository),
+        list_movies_query=build_list_movies_query(pool, settings.schema),
         get_movie_query=build_get_movie_query(pool, settings.schema),
         get_movie_screenings_query=build_get_movie_screenings_query(
             pool, settings.schema

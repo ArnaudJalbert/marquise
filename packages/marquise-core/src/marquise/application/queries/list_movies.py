@@ -1,20 +1,21 @@
-"""List movies use case."""
+"""List movies query."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from marquise.application.exceptions import TooManyMovieIdsError
-from marquise.application.page import calculate_page_offset
-from marquise.application.repositories import MovieRepository
-from marquise.domain.entities import Movie
-from marquise.domain.value_objects import MovieId
+from marquise.application.page import Page, calculate_page_offset
+from marquise.application.readers import MovieReader
+
+logger = logging.getLogger(__name__)
 
 MAX_MOVIE_IDS = 100
 
 
-class ListMoviesUseCase:
-    """Use case for listing movies, optionally filtered by title or by IDs."""
+class ListMoviesQuery:
+    """Query movies, optionally filtered by title or fetched in bulk by IDs."""
 
     @dataclass(frozen=True, slots=True)
     class InputData:
@@ -40,9 +41,8 @@ class ListMoviesUseCase:
 
             Raises:
                 ValueError: If title is provided but empty or whitespace-only,
-                    if size is not positive, if page is less than 1, if ids
-                    is provided but empty, if ids' count exceeds size, or if
-                    page is not 1 when ids is provided.
+                    if size is not positive, if page is less than 1, or if
+                    ids is invalid.
                 TooManyMovieIdsError: If more than MAX_MOVIE_IDS ids are
                     requested.
             """
@@ -53,17 +53,33 @@ class ListMoviesUseCase:
             if self.page < 1:
                 raise ValueError("page must be at least 1")
             if self.ids is not None:
-                if len(self.ids) == 0:
-                    raise ValueError("ids must not be empty when provided")
-                if len(self.ids) > MAX_MOVIE_IDS:
-                    raise TooManyMovieIdsError(
-                        f"At most {MAX_MOVIE_IDS} ids may be requested at"
-                        f" once, got {len(self.ids)}"
-                    )
-                if len(self.ids) > self.size:
-                    raise ValueError("ids count must not exceed size")
-                if self.page != 1:
-                    raise ValueError("page must be 1 when ids is provided")
+                self._validate_ids(self.ids)
+
+        def _validate_ids(self, ids: tuple[str, ...]) -> None:
+            """Validate a bulk ID lookup.
+
+            Raises:
+                ValueError: If an id is empty or whitespace-only, if ids is
+                    empty, if its count exceeds size, or if page is not 1.
+                TooManyMovieIdsError: If more than MAX_MOVIE_IDS ids are
+                    requested.
+            """
+            self._validate_id_count(ids)
+            if self.page != 1:
+                raise ValueError("page must be 1 when ids is provided")
+            if any(not movie_id.strip() for movie_id in ids):
+                raise ValueError("ids must not contain an empty id")
+
+        def _validate_id_count(self, ids: tuple[str, ...]) -> None:
+            if len(ids) == 0:
+                raise ValueError("ids must not be empty when provided")
+            if len(ids) > MAX_MOVIE_IDS:
+                raise TooManyMovieIdsError(
+                    f"At most {MAX_MOVIE_IDS} ids may be requested at"
+                    f" once, got {len(ids)}"
+                )
+            if len(ids) > self.size:
+                raise ValueError("ids count must not exceed size")
 
     @dataclass(frozen=True, slots=True)
     class MovieData:
@@ -103,17 +119,6 @@ class ListMoviesUseCase:
         tmdb_rating: float | None = None
         tmdb_vote_count: int | None = None
 
-        def __post_init__(self) -> None:
-            """Validate movie data.
-
-            Raises:
-                ValueError: If id or title is empty.
-            """
-            if not self.id.strip():
-                raise ValueError("id must not be empty")
-            if not self.title.strip():
-                raise ValueError("title must not be empty")
-
     @dataclass(frozen=True, slots=True)
     class OutputData:
         """Output data containing the list of movies.
@@ -124,25 +129,16 @@ class ListMoviesUseCase:
                 limit/offset.
         """
 
-        movies: list[ListMoviesUseCase.MovieData]
+        movies: list[ListMoviesQuery.MovieData]
         total: int
 
-        def __post_init__(self) -> None:
-            """Validate output data.
-
-            Raises:
-                ValueError: If total is negative.
-            """
-            if self.total < 0:
-                raise ValueError("total must not be negative")
-
-    def __init__(self, movie_repository: MovieRepository) -> None:
-        """Initialize the use case.
+    def __init__(self, movie_reader: MovieReader) -> None:
+        """Initialize the query.
 
         Args:
-            movie_repository: A repository for querying movies.
+            movie_reader: A reader for movie display data.
         """
-        self.movie_repository = movie_repository
+        self._movie_reader = movie_reader
 
     async def execute(self, input_data: InputData) -> OutputData:
         """List movies, optionally filtered by title/ids and paginated.
@@ -156,37 +152,47 @@ class ListMoviesUseCase:
             total count.
         """
         if input_data.ids is not None:
-            movies = await self.movie_repository.find_by_ids(
-                [MovieId(value=movie_id) for movie_id in input_data.ids]
-            )
-            if input_data.title is not None:
-                needle = input_data.title.lower()
-                movies = [m for m in movies if needle in m.title.lower()]
-            movie_data = [self._to_movie_data(m) for m in movies]
-            return self.OutputData(movies=movie_data, total=len(movie_data))
+            return await self._list_by_ids(input_data.ids, input_data.title)
+        return await self._search(input_data)
 
-        page = await self.movie_repository.find_all(
+    async def _list_by_ids(
+        self, movie_ids: tuple[str, ...], title: str | None
+    ) -> OutputData:
+        movies = await self._movie_reader.find_by_ids(list(movie_ids))
+        if title is not None:
+            needle = title.lower()
+            movies = [movie for movie in movies if needle in movie.title.lower()]
+        logger.debug("Listed %d movies by id", len(movies))
+        movie_data = [self._to_movie_data(movie) for movie in movies]
+        return self.OutputData(movies=movie_data, total=len(movie_data))
+
+    async def _search(self, input_data: InputData) -> OutputData:
+        page = await self._movie_reader.search(
             title_filter=input_data.title,
             limit=input_data.size,
             offset=calculate_page_offset(input_data.page, input_data.size),
         )
-
-        movie_data = [self._to_movie_data(m) for m in page.items]
-
-        return self.OutputData(movies=movie_data, total=page.total)
+        self._log_search(input_data, page)
+        movies = [self._to_movie_data(movie) for movie in page.items]
+        return self.OutputData(movies=movies, total=page.total)
 
     @staticmethod
-    def _to_movie_data(movie: Movie) -> ListMoviesUseCase.MovieData:
-        """Map a Movie domain entity to this use case's MovieData output.
+    def _log_search(
+        input_data: ListMoviesQuery.InputData, page: Page[MovieReader.MovieData]
+    ) -> None:
+        logger.debug(
+            "Listed %d of %d movies on page %d (size %d, title filter: %s)",
+            len(page.items),
+            page.total,
+            input_data.page,
+            input_data.size,
+            input_data.title is not None,
+        )
 
-        Args:
-            movie: The domain entity to map.
-
-        Returns:
-            The mapped MovieData.
-        """
-        return ListMoviesUseCase.MovieData(
-            id=str(movie.id),
+    @staticmethod
+    def _to_movie_data(movie: MovieReader.MovieData) -> ListMoviesQuery.MovieData:
+        return ListMoviesQuery.MovieData(
+            id=movie.id,
             title=movie.title,
             release_year=movie.release_year,
             directors=movie.directors,
