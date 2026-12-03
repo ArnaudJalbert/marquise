@@ -125,7 +125,7 @@ def test_scanner_allows_public_surface_imports(tmp_path: Path) -> None:
 def test_interface_adapters_does_not_import_asyncpg() -> None:
     """Verify interface_adapters reaches the database only through gateways."""
     details = _scan_directory_for_third_party_imports(
-        CORE_SRC / "interface_adapters", frozenset({"asyncpg"})
+        CORE_SRC / "interface_adapters", frozenset()
     )
     asyncpg_imports = [d for d in details if "'asyncpg" in d]
     assert not asyncpg_imports, "asyncpg imported in interface_adapters:\n" + "\n".join(

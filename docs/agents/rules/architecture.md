@@ -15,7 +15,7 @@ The layer rules, boundaries, injection and review gate come from the shared `cod
 | Composition root | `packages/marquise-core/src/marquise/infrastructure/di/` |
 | Delivery | `apps/marquise-api`, `apps/marquise-cli` |
 
-Inside `application/` are `use_cases/` (commands, `*Command`), `queries/` (`*Query`), `repositories/` (storage ports), `readers/` (read-model ports), `sources/` (the `SourceRegistry` port, `ShowtimeRow`, `MovieEnrichmentData`), `exceptions/`, and `page.py` (`Page[ItemT]`, `page_window`). `metadata.py` and `movie_workflows.py` hold the metadata contracts ([docs/metadata-contracts.md](../../metadata-contracts.md)).
+Inside `application/` are `use_cases/` (commands, `*Command`), `queries/` (`*Query`), `repositories/` (storage ports), `readers/` (read-model ports), `sources/` (the `SourceRegistry` port, `ShowtimeRow`, `MovieEnrichmentData`), `exceptions/`, and `page.py` (`Page[ItemT]`, `calculate_page_offset`). `metadata.py` and `movie_workflows.py` hold the metadata contracts ([docs/metadata-contracts.md](../../metadata-contracts.md)).
 
 ## Adapter layout
 
@@ -46,7 +46,7 @@ A reader port nests its DTOs, so each DTO is named through its reader: `CinemaRe
 
 ## Third-party packages
 
-`domain/` and `application/` import the standard library, `marquise` and `rapidfuzz`, nothing else. Domain code calls `rapidfuzz.distance.DamerauLevenshtein` directly, with no wrapper port. **Enforced:** `packages/marquise-core/tests/unit_tests/test_import_boundary.py`, whose allowlist holds `rapidfuzz` only.
+`domain/` and `application/` import the standard library, `marquise` and `rapidfuzz`, nothing else. Only `application/use_cases/match_movies.py` uses it: it calls `rapidfuzz.distance.DamerauLevenshtein` directly, with no wrapper port, and `domain/` imports no third-party package today. **Enforced:** `packages/marquise-core/tests/unit_tests/test_import_boundary.py`, whose allowlist holds `rapidfuzz` only.
 
 ## Public facade
 
