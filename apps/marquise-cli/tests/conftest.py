@@ -15,7 +15,7 @@ from marquise import (
     CinemaUseCases,
     CreateSourceUseCase,
     DeleteCinemaCommand,
-    DeleteSourceUseCase,
+    DeleteSourceCommand,
     GetCinemaSourceQuery,
     ListCinemasQuery,
     MarquiseFactory,
@@ -29,7 +29,7 @@ from marquise_cli import helpers
 UseCaseType = type[
     CreateSourceUseCase
     | DeleteCinemaCommand
-    | DeleteSourceUseCase
+    | DeleteSourceCommand
     | ListCinemasQuery
     | UpdateCinemaCommand
 ]

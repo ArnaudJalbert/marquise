@@ -7,12 +7,12 @@ from unittest.mock import MagicMock, create_autospec
 from marquise.application.repositories import CinemaRepository
 from marquise.application.use_cases.assign_source import AssignSourceUseCase
 from marquise.application.use_cases.create_source import CreateSourceUseCase
-from marquise.application.use_cases.delete_source import DeleteSourceUseCase
+from marquise.application.use_cases.delete_source import DeleteSourceCommand
 from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
 from marquise.infrastructure.di.source_management import (
     build_assign_source_use_case,
     build_create_source_use_case,
-    build_delete_source_use_case,
+    build_delete_source_command,
     build_unassign_source_use_case,
 )
 
@@ -21,15 +21,17 @@ def test_source_definition_builders_use_supplied_pool_and_schema() -> None:
     """Source definition use cases share explicit pool and schema inputs."""
     pool = MagicMock()
 
-    use_cases = (
-        build_create_source_use_case(pool, "test_schema"),
-        build_delete_source_use_case(pool, "test_schema"),
-    )
+    create_source = build_create_source_use_case(pool, "test_schema")
+    delete_source = build_delete_source_command(pool, "test_schema")
 
-    assert isinstance(use_cases[0], CreateSourceUseCase)
-    assert isinstance(use_cases[1], DeleteSourceUseCase)
-    for use_case in use_cases:
-        gateway = use_case.source_repository._gateway
+    assert isinstance(create_source, CreateSourceUseCase)
+    assert isinstance(delete_source, DeleteSourceCommand)
+    repositories = (
+        create_source.source_repository,
+        delete_source._source_repository,
+    )
+    for repository in repositories:
+        gateway = repository._gateway
         assert gateway._pool is pool
         assert gateway._table == '"test_schema".source_definitions'
     pool.acquire.assert_not_called()

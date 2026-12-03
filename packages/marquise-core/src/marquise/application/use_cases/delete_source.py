@@ -1,16 +1,19 @@
-"""Delete source use case."""
+"""Command: delete a registered showtime source by its name."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from marquise.application.exceptions import SourceNotFoundError
 from marquise.application.repositories import SourceDefinitionRepository
 from marquise.domain.value_objects import SourceName
 
+logger = logging.getLogger(__name__)
 
-class DeleteSourceUseCase:
-    """Use case for removing a registered showtime source."""
+
+class DeleteSourceCommand:
+    """Delete a registered showtime source identified by its name."""
 
     @dataclass(frozen=True, slots=True)
     class InputData:
@@ -26,14 +29,17 @@ class DeleteSourceUseCase:
             """Validate input data.
 
             Raises:
-                ValueError: If ``source_name`` is empty or whitespace-only.
+                TypeError: If the source_name is not a string.
+                ValueError: If the source_name is empty or whitespace-only.
             """
+            if not isinstance(self.source_name, str):
+                raise TypeError("source_name must be a string")
             if not self.source_name.strip():
                 raise ValueError("source_name must not be empty")
 
     @dataclass(frozen=True, slots=True)
     class OutputData:
-        """Output data returned after successful source deletion.
+        """Output data returned after a successful deletion.
 
         Attributes:
             source_name: The name of the deleted source.
@@ -42,31 +48,33 @@ class DeleteSourceUseCase:
         source_name: str
 
     def __init__(self, source_repository: SourceDefinitionRepository) -> None:
-        """Initialize the use case.
+        """Initialize the command.
 
         Args:
             source_repository: A repository for source definition persistence.
         """
-        self.source_repository = source_repository
+        self._source_repository = source_repository
 
     async def execute(self, input_data: InputData) -> OutputData:
-        """Delete a source by its name.
+        """Delete a registered source.
 
         Args:
-            input_data: The input data containing the source name.
+            input_data: The name of the source to delete.
 
         Returns:
-            The output data containing the deleted source's name.
+            The name of the deleted source.
 
         Raises:
             SourceNotFoundError: If no source with the given name exists.
         """
         source_name = SourceName(value=input_data.source_name)
-        deleted = await self.source_repository.delete(source_name)
+        await self._delete_existing(source_name)
+        logger.info("Deleted source %s", source_name.value)
+        return self.OutputData(source_name=source_name.value)
 
+    async def _delete_existing(self, source_name: SourceName) -> None:
+        deleted = await self._source_repository.delete(source_name)
         if not deleted:
             raise SourceNotFoundError(
-                f"A source with name '{input_data.source_name}' was not found"
+                f"A source with name '{source_name.value}' was not found"
             )
-
-        return self.OutputData(source_name=input_data.source_name)

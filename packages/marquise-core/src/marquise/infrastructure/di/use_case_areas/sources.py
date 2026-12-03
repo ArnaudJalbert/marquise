@@ -16,7 +16,7 @@ from marquise.application.queries.list_registry_sources import (
 from marquise.application.queries.list_sources import ListSourcesQuery
 from marquise.application.use_cases.assign_source import AssignSourceUseCase
 from marquise.application.use_cases.create_source import CreateSourceUseCase
-from marquise.application.use_cases.delete_source import DeleteSourceUseCase
+from marquise.application.use_cases.delete_source import DeleteSourceCommand
 from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
 from marquise.infrastructure.di.queries import (
     build_get_cinema_source_query,
@@ -26,7 +26,7 @@ from marquise.infrastructure.di.queries import (
 from marquise.infrastructure.di.source_management import (
     build_assign_source_use_case,
     build_create_source_use_case,
-    build_delete_source_use_case,
+    build_delete_source_command,
     build_unassign_source_use_case,
 )
 from marquise.infrastructure.di.use_case_areas.cinemas import build_cinema_repository
@@ -43,7 +43,7 @@ class SourceUseCases:
     list_registry_sources_query: ListRegistrySourcesQuery
     create_source_use_case: CreateSourceUseCase
     list_sources_query: ListSourcesQuery
-    delete_source_use_case: DeleteSourceUseCase
+    delete_source_command: DeleteSourceCommand
     assign_source_use_case: AssignSourceUseCase
     unassign_source_use_case: UnassignSourceUseCase
     get_cinema_source_query: GetCinemaSourceQuery
@@ -68,7 +68,7 @@ def build_source_use_cases(
         list_registry_sources_query=ListRegistrySourcesQuery(registry=source_registry),
         create_source_use_case=build_create_source_use_case(pool, schema),
         list_sources_query=build_list_sources_query(pool, schema),
-        delete_source_use_case=build_delete_source_use_case(pool, schema),
+        delete_source_command=build_delete_source_command(pool, schema),
         assign_source_use_case=build_assign_source_use_case(
             pool, schema, build_cinema_repository(pool, schema)
         ),
