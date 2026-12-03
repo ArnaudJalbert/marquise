@@ -6,17 +6,7 @@ from typing import Literal
 from urllib.parse import quote
 
 from marquise.application.exceptions import MetadataDetailMappingError, MetadataFailure
-from marquise.application.metadata import (
-    LocalizedMovieMetadata,
-    MetadataBatch,
-    MetadataMovie,
-    MetadataRepository,
-    MovieCertification,
-    MovieMedia,
-    PersonFact,
-    ProviderIdentity,
-    TitleFact,
-)
+from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.interface_adapters.gateways.tmdb_metadata_source import (
     TmdbMetadataError,
     TmdbMetadataSource,
@@ -38,13 +28,13 @@ def _rows(data: dict, key: str) -> list[dict]:
     return value
 
 
-def _id(value: int) -> ProviderIdentity:
+def _id(value: int) -> MetadataRepository.ProviderIdentity:
     if type(value) is not int or value <= 0:
         raise ValueError("invalid identity")
-    return ProviderIdentity("tmdb", str(value))
+    return MetadataRepository.ProviderIdentity("tmdb", str(value))
 
 
-def _path(identity: ProviderIdentity, resource: str) -> str:
+def _path(identity: MetadataRepository.ProviderIdentity, resource: str) -> str:
     if (
         identity.provider != "tmdb"
         or not identity.id.isascii()
@@ -70,20 +60,20 @@ def _votes(value: int | None) -> int | None:
     return value
 
 
-def _base(row: dict) -> MetadataMovie:
+def _base(row: dict) -> MetadataRepository.MetadataMovie:
     title = _text(row["title"])
     if title is None:
         raise ValueError("missing title")
     original = _text(row.get("original_title"))
     language = _text(row.get("original_language"))
-    titles = [TitleFact(title, "canonical", "en-US")]
+    titles = [MetadataRepository.TitleFact(title, "canonical", "en-US")]
     if original:
-        titles.append(TitleFact(original, "original", language))
+        titles.append(MetadataRepository.TitleFact(original, "original", language))
     released = _text(row.get("release_date"))
     runtime = row.get("runtime")
     if runtime is not None and (type(runtime) is not int or runtime < 0):
         raise ValueError("invalid runtime")
-    return MetadataMovie(
+    return MetadataRepository.MetadataMovie(
         identity=_id(row["id"]),
         titles=tuple(titles),
         release_year=date.fromisoformat(released).year if released else None,
@@ -104,7 +94,7 @@ class TmdbMetadataAdapter(MetadataRepository):
 
     async def search_movies(
         self, title: str, year: int | None = None
-    ) -> MetadataBatch[MetadataMovie]:
+    ) -> MetadataRepository.MetadataBatch[MetadataRepository.MetadataMovie]:
         """Return ordered candidate facts without fetching full movie details."""
         params = {"query": title, "language": "en-US"}
         if year is not None:
@@ -112,10 +102,12 @@ class TmdbMetadataAdapter(MetadataRepository):
         batch = await self._source.pages("search/movie", params)
         return self._movie_summaries(batch)
 
-    async def search_people(self, name: str) -> MetadataBatch[PersonFact]:
+    async def search_people(
+        self, name: str
+    ) -> MetadataRepository.MetadataBatch[MetadataRepository.PersonFact]:
         """Return every person with aliases from that person's detail record."""
         batch = await self._source.pages("search/person", {"query": name})
-        people: list[PersonFact] = []
+        people: list[MetadataRepository.PersonFact] = []
         failure = batch.failure
         for row in batch.items:
             try:
@@ -124,37 +116,41 @@ class TmdbMetadataAdapter(MetadataRepository):
                 failure = failure or error.failure
             except (KeyError, TypeError, ValueError, AttributeError):
                 failure = failure or _invalid()
-        return MetadataBatch(tuple(people), batch.complete and failure is None, failure)
+        return MetadataRepository.MetadataBatch(
+            tuple(people), batch.complete and failure is None, failure
+        )
 
     async def directed_movies(
-        self, person: ProviderIdentity
-    ) -> MetadataBatch[MetadataMovie]:
+        self, person: MetadataRepository.ProviderIdentity
+    ) -> MetadataRepository.MetadataBatch[MetadataRepository.MetadataMovie]:
         """Retrieve Director crew credits without resolving person ambiguity."""
         try:
             data = await self._source.get(_path(person, "person") + "/movie_credits")
             rows = _rows(data, "crew")
             directed = tuple(row for row in rows if row["job"] == "Director")
         except TmdbMetadataError as error:
-            return MetadataBatch((), False, error.failure)
+            return MetadataRepository.MetadataBatch((), False, error.failure)
         except (KeyError, TypeError, ValueError, AttributeError):
-            return MetadataBatch((), False, _invalid())
-        return self._movie_summaries(MetadataBatch(directed))
+            return MetadataRepository.MetadataBatch((), False, _invalid())
+        return self._movie_summaries(MetadataRepository.MetadataBatch(directed))
 
     @staticmethod
     def _movie_summaries(
-        batch: MetadataBatch[dict],
-    ) -> MetadataBatch[MetadataMovie]:
+        batch: MetadataRepository.MetadataBatch[dict],
+    ) -> MetadataRepository.MetadataBatch[MetadataRepository.MetadataMovie]:
         """Map search and credit rows without hydrating enrichment fields."""
-        movies: list[MetadataMovie] = []
+        movies: list[MetadataRepository.MetadataMovie] = []
         failure = batch.failure
         for row in batch.items:
             try:
                 movies.append(_base(row))
             except (KeyError, TypeError, ValueError, AttributeError):
                 failure = failure or _invalid()
-        return MetadataBatch(tuple(movies), batch.complete and failure is None, failure)
+        return MetadataRepository.MetadataBatch(
+            tuple(movies), batch.complete and failure is None, failure
+        )
 
-    async def _person(self, row: dict) -> PersonFact:
+    async def _person(self, row: dict) -> MetadataRepository.PersonFact:
         identity = _id(row["id"])
         data = await self._source.get(_path(identity, "person"))
         if _id(data["id"]) != identity:
@@ -167,13 +163,13 @@ class TmdbMetadataAdapter(MetadataRepository):
         for alias in aliases:
             if text := _text(alias):
                 verified.append(text)
-        return PersonFact(identity, name, tuple(verified))
+        return MetadataRepository.PersonFact(identity, name, tuple(verified))
 
     async def movie_details(
-        self, identity: ProviderIdentity
-    ) -> MetadataBatch[MetadataMovie]:
+        self, identity: MetadataRepository.ProviderIdentity
+    ) -> MetadataRepository.MetadataBatch[MetadataRepository.MetadataMovie]:
         """Return one movie with explicitly incomplete facts on a partial failure."""
-        movie: MetadataMovie | None = None
+        movie: MetadataRepository.MetadataMovie | None = None
         try:
             path = _path(identity, "movie")
             data = await self._source.get(path, {"language": "en-US"})
@@ -200,11 +196,13 @@ class TmdbMetadataAdapter(MetadataRepository):
                 title = _text(row["title"])
                 if title:
                     titles.append(
-                        TitleFact(title, "alternative", _text(row.get("iso_3166_1")))
+                        MetadataRepository.TitleFact(
+                            title, "alternative", _text(row.get("iso_3166_1"))
+                        )
                     )
             movie = replace(movie, titles=tuple(titles))
             translations = await self._source.get(path + "/translations")
-            localized: list[LocalizedMovieMetadata] = []
+            localized: list[MetadataRepository.LocalizedMovieMetadata] = []
             video_languages = ["en-US"]
             original_language = _text(data.get("original_language"))
             if original_language:
@@ -220,8 +218,12 @@ class TmdbMetadataAdapter(MetadataRepository):
                 title = _text(text.get("title"))
                 synopsis = _text(text.get("overview"))
                 if title:
-                    titles.append(TitleFact(title, "translation", locale))
-                localized.append(LocalizedMovieMetadata(locale, title, synopsis))
+                    titles.append(
+                        MetadataRepository.TitleFact(title, "translation", locale)
+                    )
+                localized.append(
+                    MetadataRepository.LocalizedMovieMetadata(locale, title, synopsis)
+                )
             movie = replace(movie, titles=tuple(titles), localized=tuple(localized))
             # Images carry a language, not a territory. Keep that provenance instead
             # of labelling TMDB's fallback poster as a French Canadian poster.
@@ -231,7 +233,7 @@ class TmdbMetadataAdapter(MetadataRepository):
                 image = _text(row["file_path"])
                 if image:
                     localized.append(
-                        LocalizedMovieMetadata(
+                        MetadataRepository.LocalizedMovieMetadata(
                             language or "und",
                             poster_url="https://image.tmdb.org/t/p/original"
                             + quote(image, safe="/"),
@@ -252,7 +254,7 @@ class TmdbMetadataAdapter(MetadataRepository):
             # TMDB defaults videos to English. Request each translated language so
             # French media cannot disappear behind that transport default.
             languages = dict.fromkeys(video_languages)
-            media: list[MovieMedia] = []
+            media: list[MetadataRepository.MovieMedia] = []
             seen: set[str] = set()
             for language in languages:
                 videos = await self._source.get(
@@ -265,7 +267,7 @@ class TmdbMetadataAdapter(MetadataRepository):
                         seen.add(video_id)
                 movie = replace(movie, media=tuple(media))
             releases = await self._source.get(path + "/release_dates")
-            certifications: list[MovieCertification] = []
+            certifications: list[MetadataRepository.MovieCertification] = []
             for row in _rows(releases, "results"):
                 country = _text(row["iso_3166_1"])
                 if not country:
@@ -273,24 +275,28 @@ class TmdbMetadataAdapter(MetadataRepository):
                 for release in _rows(row, "release_dates"):
                     rating = _text(release["certification"])
                     if rating:
-                        certifications.append(MovieCertification(country, rating))
+                        certifications.append(
+                            MetadataRepository.MovieCertification(country, rating)
+                        )
             movie = replace(movie, certifications=tuple(certifications))
-            return MetadataBatch((movie,))
+            return MetadataRepository.MetadataBatch((movie,))
         except TmdbMetadataError as error:
             failure = error.failure
         except (KeyError, TypeError, ValueError, AttributeError):
             failure = _invalid()
-        return MetadataBatch((movie,) if movie else (), False, failure)
+        return MetadataRepository.MetadataBatch(
+            (movie,) if movie else (), False, failure
+        )
 
     @staticmethod
-    def _cast_member(row: dict) -> PersonFact:
+    def _cast_member(row: dict) -> MetadataRepository.PersonFact:
         name = _text(row["name"])
         if name is None:
             raise ValueError("missing cast name")
-        return PersonFact(_id(row["id"]), name)
+        return MetadataRepository.PersonFact(_id(row["id"]), name)
 
     @staticmethod
-    def _media(row: dict) -> MovieMedia:
+    def _media(row: dict) -> MetadataRepository.MovieMedia:
         site = row["site"]
         key = _text(row["key"])
         if not key or type(row["official"]) is not bool:
@@ -308,4 +314,6 @@ class TmdbMetadataAdapter(MetadataRepository):
             if row["type"] == "Teaser"
             else "other"
         )
-        return MovieMedia(url, _text(row["iso_639_1"]), kind, row["official"])
+        return MetadataRepository.MovieMedia(
+            url, _text(row["iso_639_1"]), kind, row["official"]
+        )

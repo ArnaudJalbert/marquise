@@ -5,7 +5,9 @@ from dataclasses import replace
 import asyncpg
 import pytest
 
-from marquise.application.movie_workflows import MergeMoviesInputData
+from marquise.application.repositories.movie_metadata_repository import (
+    MovieMetadataRepository,
+)
 from marquise.infrastructure.postgres.gateways.movie_merge import (
     PostgresMovieMergeGateway,
 )
@@ -67,10 +69,10 @@ async def test_stable_screenings_and_idempotent_retry(
     gateway = await seed(db_pool, titles)
     duplicates = tuple(str(i) for i in range(1, len(titles)))
     before = await rows(db_pool)
-    preview = await gateway.merge(MergeMoviesInputData("0", duplicates))
+    preview = await gateway.merge(MovieMetadataRepository.MergeRequest("0", duplicates))
     assert preview.status == "preview"
     assert await rows(db_pool) == before
-    request = MergeMoviesInputData("0", duplicates, preview.snapshots)
+    request = MovieMetadataRepository.MergeRequest("0", duplicates, preview.snapshots)
     result = await gateway.merge(request)
     assert result.status == "applied"
     assert result.moved_screening_ids == tuple("s" + i for i in duplicates)
@@ -97,11 +99,13 @@ async def test_collision_is_read_only_and_atomic(db_pool: asyncpg.Pool) -> None:
             f"UPDATE {TABLE}.screenings SET showtime='2026-11-01 12:00' WHERE id='s1'"
         )
     before = await rows(db_pool)
-    preview = await gateway.merge(MergeMoviesInputData("0", ("1", "2")))
+    preview = await gateway.merge(MovieMetadataRepository.MergeRequest("0", ("1", "2")))
     assert preview.status == "blocked"
     assert "s0,s1" in str(preview.blockers)
     assert (
-        await gateway.merge(MergeMoviesInputData("0", ("1", "2"), preview.snapshots))
+        await gateway.merge(
+            MovieMetadataRepository.MergeRequest("0", ("1", "2"), preview.snapshots)
+        )
     ).status == "blocked"
     assert await rows(db_pool) == before
 
@@ -123,12 +127,14 @@ async def test_stale_snapshot_blocks_all_changes(
 ) -> None:
     """Metadata, identity and screening changes invalidate approval atomically."""
     gateway = await seed(db_pool)
-    preview = await gateway.merge(MergeMoviesInputData("0", ("1", "2")))
+    preview = await gateway.merge(MovieMetadataRepository.MergeRequest("0", ("1", "2")))
     async with db_pool.acquire() as conn:
         await conn.execute(mutation.format(t=TABLE))
     before = await rows(db_pool)
     assert (
-        await gateway.merge(MergeMoviesInputData("0", ("1", "2"), preview.snapshots))
+        await gateway.merge(
+            MovieMetadataRepository.MergeRequest("0", ("1", "2"), preview.snapshots)
+        )
     ).status == "blocked"
     assert await rows(db_pool) == before
 
@@ -137,7 +143,7 @@ async def test_stale_snapshot_blocks_all_changes(
 async def test_unexpected_cascade_reference_blocks(db_pool: asyncpg.Pool) -> None:
     """A newly introduced cascading reference cannot be silently deleted."""
     gateway = await seed(db_pool)
-    preview = await gateway.merge(MergeMoviesInputData("0", ("1", "2")))
+    preview = await gateway.merge(MovieMetadataRepository.MergeRequest("0", ("1", "2")))
     async with db_pool.acquire() as conn:
         await conn.execute(
             f"CREATE TABLE {TABLE}.merge_test_refs "
@@ -146,12 +152,12 @@ async def test_unexpected_cascade_reference_blocks(db_pool: asyncpg.Pool) -> Non
         await conn.execute(f"INSERT INTO {TABLE}.merge_test_refs VALUES ('1')")
     try:
         blocked = await gateway.merge(
-            MergeMoviesInputData("0", ("1", "2"), preview.snapshots)
+            MovieMetadataRepository.MergeRequest("0", ("1", "2"), preview.snapshots)
         )
         assert blocked.status == "blocked"
         assert "merge_test_refs" in str(blocked.blockers)
         assert (
-            (await gateway.merge(MergeMoviesInputData("0", ("1", "2"))))
+            (await gateway.merge(MovieMetadataRepository.MergeRequest("0", ("1", "2"))))
             .snapshots[0]
             .unresolved_references
         )
@@ -169,7 +175,7 @@ async def test_unexpected_cascade_reference_blocks(db_pool: asyncpg.Pool) -> Non
 async def test_delete_failure_rolls_back_screening_moves(db_pool: asyncpg.Pool) -> None:
     """A failure after reassignment rolls back the entire affected merge."""
     gateway = await seed(db_pool)
-    preview = await gateway.merge(MergeMoviesInputData("0", ("1", "2")))
+    preview = await gateway.merge(MovieMetadataRepository.MergeRequest("0", ("1", "2")))
     before = await rows(db_pool)
     async with db_pool.acquire() as conn:
         await conn.execute(f"""
@@ -182,7 +188,7 @@ async def test_delete_failure_rolls_back_screening_moves(db_pool: asyncpg.Pool) 
     try:
         assert (
             await gateway.merge(
-                MergeMoviesInputData("0", ("1", "2"), preview.snapshots)
+                MovieMetadataRepository.MergeRequest("0", ("1", "2"), preview.snapshots)
             )
         ).status == "blocked"
         assert await rows(db_pool) == before
@@ -202,16 +208,20 @@ async def test_approval_binds_survivor_and_exact_snapshot(
 ) -> None:
     """Swapping canonical roles or altering approved fields cannot reuse a preview."""
     gateway = await seed(db_pool)
-    preview = await gateway.merge(MergeMoviesInputData("0", ("1", "2")))
+    preview = await gateway.merge(MovieMetadataRepository.MergeRequest("0", ("1", "2")))
     assert (
-        await gateway.merge(MergeMoviesInputData("1", ("0", "2"), preview.snapshots))
+        await gateway.merge(
+            MovieMetadataRepository.MergeRequest("1", ("0", "2"), preview.snapshots)
+        )
     ).status == "blocked"
     altered = (
         replace(preview.snapshots[0], tmdb_id="different"),
         *preview.snapshots[1:],
     )
     assert (
-        await gateway.merge(MergeMoviesInputData("0", ("1", "2"), altered))
+        await gateway.merge(
+            MovieMetadataRepository.MergeRequest("0", ("1", "2"), altered)
+        )
     ).status == "blocked"
 
 
@@ -223,7 +233,7 @@ async def test_new_external_identity_owner_invalidates_approval(
     gateway = await seed(db_pool)
     async with db_pool.acquire() as conn:
         await conn.execute(f"UPDATE {TABLE}.movies SET tmdb_id=NULL")
-    preview = await gateway.merge(MergeMoviesInputData("0", ("1", "2")))
+    preview = await gateway.merge(MovieMetadataRepository.MergeRequest("0", ("1", "2")))
     async with db_pool.acquire() as conn:
         await conn.execute(
             f"INSERT INTO {TABLE}.movies(id,title,tmdb_id) "
@@ -231,7 +241,9 @@ async def test_new_external_identity_owner_invalidates_approval(
         )
     before = await rows(db_pool)
     assert (
-        await gateway.merge(MergeMoviesInputData("0", ("1", "2"), preview.snapshots))
+        await gateway.merge(
+            MovieMetadataRepository.MergeRequest("0", ("1", "2"), preview.snapshots)
+        )
     ).status == "blocked"
     assert await rows(db_pool) == before
 
@@ -247,6 +259,6 @@ async def test_preview_preserves_comma_delimited_directors(
             f"UPDATE {TABLE}.movies SET directors = $1 WHERE id = '0'",
             "Director One,Director Two",
         )
-    preview = await gateway.merge(MergeMoviesInputData("0", ("1", "2")))
+    preview = await gateway.merge(MovieMetadataRepository.MergeRequest("0", ("1", "2")))
     survivor = next(s for s in preview.snapshots if s.movie_id == "0")
     assert survivor.values.directors == ("Director One", "Director Two")

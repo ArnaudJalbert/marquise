@@ -5,17 +5,16 @@ from dataclasses import asdict
 from datetime import datetime
 
 from marquise import (
-    MergeMoviesInputData,
-    MergeMoviesOutputData,
     MergeMoviesUseCase,
-    MovieMetadataSnapshot,
-    MovieMetadataValues,
-    ProviderIdentity,
+    MetadataRepository,
+    MovieMetadataRepository,
 )
 
 
 def format_merge(
-    result: MergeMoviesOutputData, survivor_id: str, duplicate_ids: tuple[str, ...]
+    result: MovieMetadataRepository.MergeResult,
+    survivor_id: str,
+    duplicate_ids: tuple[str, ...],
 ) -> str:
     """Render exact approval evidence, references, screening IDs and counts."""
     data = asdict(result)
@@ -29,20 +28,22 @@ def format_merge(
 
 async def dry_run_merge(
     executor: MergeMoviesUseCase, survivor_id: str, duplicate_ids: tuple[str, ...]
-) -> MergeMoviesOutputData:
+) -> MovieMetadataRepository.MergeResult:
     """Request a read-only preview for exactly these targets."""
-    return await executor.execute(MergeMoviesInputData(survivor_id, duplicate_ids))
+    return await executor.execute(
+        MovieMetadataRepository.MergeRequest(survivor_id, duplicate_ids)
+    )
 
 
-def _read_snapshot(data: dict) -> MovieMetadataSnapshot:
+def _read_snapshot(data: dict) -> MovieMetadataRepository.Snapshot:
     values = dict(data["values"])
     for name in ("directors", "cast", "genres", "origin_countries"):
         if values.get(name) is not None:
             values[name] = tuple(values[name])
-    return MovieMetadataSnapshot(
+    return MovieMetadataRepository.Snapshot(
         movie_id=data["movie_id"],
         revision=data["revision"],
-        values=MovieMetadataValues(**values),
+        values=MovieMetadataRepository.Values(**values),
         tmdb_id=data["tmdb_id"],
         metadata_enriched_at=(
             datetime.fromisoformat(data["metadata_enriched_at"])
@@ -59,7 +60,7 @@ async def apply_merge(
     survivor_id: str,
     duplicate_ids: tuple[str, ...],
     approved_preview: str,
-) -> MergeMoviesOutputData:
+) -> MovieMetadataRepository.MergeResult:
     """Apply an explicitly supplied preview, never generate implicit approval."""
     data = json.loads(approved_preview)
     if (
@@ -71,7 +72,9 @@ async def apply_merge(
     ):
         raise ValueError("Approval requires an unblocked dry-run preview")
     snapshots = tuple(_read_snapshot(item) for item in data["snapshots"])
-    identity = ProviderIdentity(**data["confirmed_identity"])
+    identity = MetadataRepository.ProviderIdentity(**data["confirmed_identity"])
     return await executor.execute(
-        MergeMoviesInputData(survivor_id, duplicate_ids, snapshots, identity)
+        MovieMetadataRepository.MergeRequest(
+            survivor_id, duplicate_ids, snapshots, identity
+        )
     )

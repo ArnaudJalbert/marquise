@@ -5,14 +5,14 @@ from unittest.mock import Mock, create_autospec
 import pytest
 
 from marquise.application.exceptions.movie import MovieIdentityConflictError
-from marquise.application.metadata import ProviderIdentity
 from marquise.application.queries.find_stored_movies import FindStoredMoviesQuery
 from marquise.application.repositories import MovieRepository
+from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.domain.entities import Movie
 from marquise.domain.value_objects import MovieId
 
 MovieInput = FindStoredMoviesQuery.MovieInput
-TMDB_7 = ProviderIdentity("tmdb", "7")
+TMDB_7 = MetadataRepository.ProviderIdentity("tmdb", "7")
 
 
 @pytest.fixture

@@ -10,12 +10,9 @@ from datetime import datetime
 
 import asyncpg
 
-from marquise.application.movie_workflows import (
-    MergeMoviesInputData,
-    MergeMoviesOutputData,
-    MovieMetadataSnapshot,
-    MovieMetadataValues,
-    MovieWorkflowConflictError,
+from marquise.application.exceptions import MovieWorkflowConflictError
+from marquise.application.repositories.movie_metadata_repository import (
+    MovieMetadataRepository,
 )
 
 
@@ -26,7 +23,7 @@ def _quote(identifier: str) -> str:
 def _revision(
     movie: dict,
     screenings: list[dict],
-    request: MergeMoviesInputData,
+    request: MovieMetadataRepository.MergeRequest,
     identity_owners: list[dict],
 ) -> str:
     return json.dumps(
@@ -46,9 +43,9 @@ def _snapshot(
     movie: dict,
     screenings: list[dict],
     refs: tuple[str, ...],
-    request: MergeMoviesInputData,
+    request: MovieMetadataRepository.MergeRequest,
     identity_owners: list[dict],
-) -> MovieMetadataSnapshot:
+) -> MovieMetadataRepository.Snapshot:
     fields = dict(movie)
     for name, column in (
         ("directors", "directors"),
@@ -62,11 +59,14 @@ def _snapshot(
             if value is not None
             else None
         )
-    values = MovieMetadataValues(
-        **{name: fields.get(name) for name in MovieMetadataValues.__dataclass_fields__}
+    values = MovieMetadataRepository.Values(
+        **{
+            name: fields.get(name)
+            for name in MovieMetadataRepository.Values.__dataclass_fields__
+        }
     )
     stamp = movie.get("metadata_enriched_at")
-    return MovieMetadataSnapshot(
+    return MovieMetadataRepository.Snapshot(
         movie["id"],
         _revision(movie, screenings, request, identity_owners),
         values,
@@ -90,7 +90,9 @@ class PostgresMovieMergeGateway:
         self._movies = f"{_quote(schema)}.movies"
         self._screenings = f"{_quote(schema)}.screenings"
 
-    async def merge(self, request: MergeMoviesInputData) -> MergeMoviesOutputData:
+    async def merge(
+        self, request: MovieMetadataRepository.MergeRequest
+    ) -> MovieMetadataRepository.MergeResult:
         """Read a preview or atomically compare and move approved references."""
         try:
             async with self._pool.acquire() as conn, conn.transaction():
@@ -108,22 +110,24 @@ class PostgresMovieMergeGateway:
                     )
                 return await self._merge(conn, request)
         except MovieWorkflowConflictError as exc:
-            return MergeMoviesOutputData("blocked", (), blockers=(str(exc),))
+            return MovieMetadataRepository.MergeResult(
+                "blocked", (), blockers=(str(exc),)
+            )
         except (
             asyncpg.IntegrityConstraintViolationError,
             asyncpg.DeadlockDetectedError,
             asyncpg.LockNotAvailableError,
             asyncpg.QueryCanceledError,
         ):
-            return MergeMoviesOutputData(
+            return MovieMetadataRepository.MergeResult(
                 "blocked",
                 (),
                 blockers=("Write/reference conflict; transaction rolled back",),
             )
 
     async def _merge(
-        self, conn: asyncpg.Connection, request: MergeMoviesInputData
-    ) -> MergeMoviesOutputData:
+        self, conn: asyncpg.Connection, request: MovieMetadataRepository.MergeRequest
+    ) -> MovieMetadataRepository.MergeResult:
         ids = [request.survivor_id, *request.duplicate_ids]
         refs = await self._references(conn, ids, request.approved_snapshot is not None)
         movies = [
@@ -182,7 +186,7 @@ class PostgresMovieMergeGateway:
                         for s in snap.screening_ids
                     )
                 )
-                return MergeMoviesOutputData("applied", snapshots, moved)
+                return MovieMetadataRepository.MergeResult("applied", snapshots, moved)
             blockers.append("Missing target movie IDs")
         collisions: dict[tuple[str, str], list[str]] = {}
         for row in screenings:
@@ -199,9 +203,11 @@ class PostgresMovieMergeGateway:
             }:
                 blockers.append("Stale or mismatched approved snapshot")
         if blockers:
-            return MergeMoviesOutputData("blocked", snapshots, blockers=tuple(blockers))
+            return MovieMetadataRepository.MergeResult(
+                "blocked", snapshots, blockers=tuple(blockers)
+            )
         if request.approved_snapshot is None:
-            return MergeMoviesOutputData("preview", snapshots)
+            return MovieMetadataRepository.MergeResult("preview", snapshots)
         moved = tuple(
             row["id"] for row in screenings if row["movie_id"] != request.survivor_id
         )
@@ -243,10 +249,12 @@ class PostgresMovieMergeGateway:
         )
         if not self._is_retry(request, post):
             raise MovieWorkflowConflictError("Unexpected post-merge state; rolled back")
-        return MergeMoviesOutputData("applied", snapshots, moved)
+        return MovieMetadataRepository.MergeResult("applied", snapshots, moved)
 
     def _is_retry(
-        self, request: MergeMoviesInputData, current: tuple[MovieMetadataSnapshot, ...]
+        self,
+        request: MovieMetadataRepository.MergeRequest,
+        current: tuple[MovieMetadataRepository.Snapshot, ...],
     ) -> bool:
         if len(current) != 1 or current[0].movie_id != request.survivor_id:
             return False
