@@ -7,6 +7,9 @@ import asyncio
 import pytest
 
 from marquise.infrastructure.postgres.gateways.movie import PostgresMovieGateway
+from marquise.infrastructure.postgres.gateways.movie_reader import (
+    PostgresMovieReadGateway,
+)
 from marquise.interface_adapters.gateways.base import GatewayError
 
 
@@ -23,6 +26,7 @@ async def test_save_and_find_by_tmdb_id(movie_gateway: PostgresMovieGateway) -> 
 @pytest.mark.asyncio
 async def test_score_round_trip_and_null_upsert_preserves_values(
     movie_gateway: PostgresMovieGateway,
+    movie_read_gateway: PostgresMovieReadGateway,
 ) -> None:
     """A stored TMDB score survives reads and an unrelated title upsert."""
     saved = await movie_gateway.save(
@@ -30,13 +34,15 @@ async def test_score_round_trip_and_null_upsert_preserves_values(
     )
     assert (saved["tmdb_rating"], saved["tmdb_vote_count"]) == (8.1, 1234)
     await movie_gateway.save(movie_id="other", title="Scored", description="Updated")
-    [found] = await movie_gateway.find_by_ids(["scored"])
+    found = await movie_read_gateway.find_by_id("scored")
+    assert found is not None
     assert (found["tmdb_rating"], found["tmdb_vote_count"]) == (8.1, 1234)
 
 
 @pytest.mark.asyncio
 async def test_same_tmdb_id_keeps_existing_movie(
     movie_gateway: PostgresMovieGateway,
+    movie_read_gateway: PostgresMovieReadGateway,
 ) -> None:
     """A second title for one TMDB id never creates a second movie."""
     await movie_gateway.save(movie_id="original", title="Doomsday", tmdb_id="42")
@@ -45,7 +51,7 @@ async def test_same_tmdb_id_keeps_existing_movie(
     )
     assert saved["id"] == "original"
     assert saved["title"] == "Doomsday"
-    page = await movie_gateway.find_all()
+    page = await movie_read_gateway.search(title_filter=None, limit=10, offset=0)
     assert page.total == 1
 
 
@@ -71,7 +77,10 @@ async def test_title_upsert_cannot_replace_another_tmdb_identity(
 
 
 @pytest.mark.asyncio
-async def test_save_and_find_by_ids(movie_gateway: PostgresMovieGateway) -> None:
+async def test_save_and_find_by_id(
+    movie_gateway: PostgresMovieGateway,
+    movie_read_gateway: PostgresMovieReadGateway,
+) -> None:
     """Verify a movie can be saved and then retrieved by ID."""
     result = await movie_gateway.save(
         movie_id="mov-001",
@@ -88,29 +97,10 @@ async def test_save_and_find_by_ids(movie_gateway: PostgresMovieGateway) -> None
     assert result["directors"] == "Christopher Nolan"
     assert result["duration_minutes"] == 148
 
-    [found] = await movie_gateway.find_by_ids(["mov-001"])
+    found = await movie_read_gateway.find_by_id("mov-001")
+    assert found is not None
     assert found["title"] == "Inception"
     assert found["cast_members"] == "Leonardo DiCaprio,Joseph Gordon-Levitt"
-
-
-@pytest.mark.asyncio
-async def test_find_by_ids(movie_gateway: PostgresMovieGateway) -> None:
-    """Verify find_by_ids returns matching rows and omits missing ids."""
-    await movie_gateway.save(movie_id="mov-bulk-1", title="Bulk One")
-    await movie_gateway.save(movie_id="mov-bulk-2", title="Bulk Two")
-
-    found = await movie_gateway.find_by_ids(
-        ["mov-bulk-1", "mov-bulk-2", "mov-bulk-missing"]
-    )
-
-    assert {row["id"] for row in found} == {"mov-bulk-1", "mov-bulk-2"}
-
-
-@pytest.mark.asyncio
-async def test_find_by_ids_empty_list(movie_gateway: PostgresMovieGateway) -> None:
-    """Verify find_by_ids returns an empty list when no ids match."""
-    found = await movie_gateway.find_by_ids(["mov-nonexistent-id"])
-    assert found == []
 
 
 @pytest.mark.asyncio
@@ -174,6 +164,7 @@ async def test_save_updates_existing_on_title_conflict(
 @pytest.mark.asyncio
 async def test_title_differing_only_by_case_reuses_the_existing_movie(
     movie_gateway: PostgresMovieGateway,
+    movie_read_gateway: PostgresMovieReadGateway,
 ) -> None:
     """Titles are unique ignoring case, so MINOTAUR reuses Minotaur (#644)."""
     await movie_gateway.save(
@@ -185,7 +176,8 @@ async def test_title_differing_only_by_case_reuses_the_existing_movie(
     )
 
     assert (saved["id"], saved["title"]) == ("tmdb-row", "Minotaur")
-    assert (await movie_gateway.find_all()).total == 1
+    page = await movie_read_gateway.search(title_filter=None, limit=10, offset=0)
+    assert page.total == 1
 
 
 @pytest.mark.asyncio
@@ -253,72 +245,6 @@ async def test_save_does_not_overwrite_with_none_on_conflict(
 
 
 @pytest.mark.asyncio
-async def test_find_all_unbounded_returns_all_rows_with_exact_total(
-    movie_gateway: PostgresMovieGateway,
-) -> None:
-    """Verify find_all with limit=None returns every row and a matching total."""
-    for i in range(3):
-        await movie_gateway.save(movie_id=f"mov-all-{i}", title=f"All Movie {i}")
-
-    page = await movie_gateway.find_all()
-
-    assert page.total == 3
-    assert len(page.rows) == 3
-    assert {row["id"] for row in page.rows} == {
-        "mov-all-0",
-        "mov-all-1",
-        "mov-all-2",
-    }
-
-
-@pytest.mark.asyncio
-async def test_find_all_with_limit_and_offset_returns_correct_slice_and_total(
-    movie_gateway: PostgresMovieGateway,
-) -> None:
-    """Verify limit/offset return the correct page while total reflects all rows."""
-    for i in range(5):
-        await movie_gateway.save(movie_id=f"mov-page-{i}", title=f"Page Movie {i}")
-
-    page = await movie_gateway.find_all(limit=2, offset=1)
-
-    assert page.total == 5
-    assert [row["title"] for row in page.rows] == [
-        "Page Movie 1",
-        "Page Movie 2",
-    ]
-
-
-@pytest.mark.asyncio
-async def test_find_all_offset_past_total_returns_empty_rows_with_correct_total(
-    movie_gateway: PostgresMovieGateway,
-) -> None:
-    """Verify an offset beyond the result set returns no rows but the true total."""
-    for i in range(2):
-        await movie_gateway.save(movie_id=f"mov-past-{i}", title=f"Past Movie {i}")
-
-    page = await movie_gateway.find_all(limit=10, offset=100)
-
-    assert page.rows == []
-    assert page.total == 2
-
-
-@pytest.mark.asyncio
-async def test_find_all_with_title_filter_and_limit(
-    movie_gateway: PostgresMovieGateway,
-) -> None:
-    """Verify title_filter and limit/offset combine correctly."""
-    await movie_gateway.save(movie_id="mov-match-1", title="Space Odyssey Downtown")
-    await movie_gateway.save(movie_id="mov-match-2", title="Space Odyssey Uptown")
-    await movie_gateway.save(movie_id="mov-nomatch", title="Landmark Feature")
-
-    page = await movie_gateway.find_all(title_filter="odyssey", limit=1, offset=0)
-
-    assert page.total == 2
-    assert len(page.rows) == 1
-    assert page.rows[0]["title"] == "Space Odyssey Downtown"
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("titles", "tmdb_id"),
     [
@@ -329,6 +255,7 @@ async def test_find_all_with_title_filter_and_limit(
 )
 async def test_concurrent_import_saves_preserve_the_winning_movie(
     movie_gateway: PostgresMovieGateway,
+    movie_read_gateway: PostgresMovieReadGateway,
     titles: tuple[str, str],
     tmdb_id: str | None,
 ) -> None:
@@ -349,8 +276,9 @@ async def test_concurrent_import_saves_preserve_the_winning_movie(
     )
 
     assert rows[0] == rows[1]
-    assert await movie_gateway.find_by_ids([rows[0]["id"]]) == [rows[0]]
-    assert (await movie_gateway.find_all()).total == 1
+    stored = await movie_read_gateway.search(title_filter=None, limit=10, offset=0)
+    assert stored.total == 1
+    assert stored.rows[0].items() <= rows[0].items()
 
 
 @pytest.mark.asyncio
@@ -371,5 +299,5 @@ async def test_import_save_rejects_a_conflicting_identity_without_changes(
             update_existing=False,
         )
 
-    assert await movie_gateway.find_by_ids(["original"]) == [original]
+    assert await movie_gateway.find_by_tmdb_id("1") == original
     assert await movie_gateway.find_by_tmdb_id("2") is None

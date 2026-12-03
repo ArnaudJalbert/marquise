@@ -6,9 +6,7 @@ from datetime import datetime
 
 from marquise.application.sources import MovieEnrichmentData, ShowtimeRow
 from marquise.domain.entities import Cinema
-from marquise.interface_adapters.gateways.showtime_source import (
-    ShowtimeSource,
-)
+from marquise.interface_adapters.gateways.cinestarz_scraper import CineStarzScraper
 from marquise.interface_adapters.sources.showtime_parser import (
     to_movie_enrichment,
     to_showtime_rows,
@@ -23,7 +21,7 @@ _CINEMA_VENUE_MAPPINGS: dict[str, str] = {
 class CineStarzAdapter:
     """Map Cine Starz cinema names to venue keys and delegate to source."""
 
-    def __init__(self, source: ShowtimeSource) -> None:
+    def __init__(self, source: CineStarzScraper) -> None:
         """Store injected Cine Starz source gateway."""
         self._source = source
 

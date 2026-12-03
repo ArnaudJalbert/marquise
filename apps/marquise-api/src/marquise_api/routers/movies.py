@@ -11,7 +11,7 @@ from fastapi_pagination import Page, Params
 from marquise import (
     GetMovieQuery,
     GetMovieScreeningsQuery,
-    ListMoviesUseCase,
+    ListMoviesQuery,
     MarquiseFactory,
 )
 from marquise_api.dependencies import get_factory
@@ -52,8 +52,8 @@ async def list_movies(
     factory: MarquiseFactory = Depends(get_factory),
 ) -> Page[MovieResponse]:
     """List movies, optionally filtered by title and/or fetched in bulk by ids."""
-    output = await factory.movies.list_movies_use_case.execute(
-        ListMoviesUseCase.InputData(
+    output = await factory.movies.list_movies_query.execute(
+        ListMoviesQuery.InputData(
             title=title,
             ids=tuple(ids) if ids is not None else None,
             page=params.page,

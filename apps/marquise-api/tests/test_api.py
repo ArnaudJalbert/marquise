@@ -29,7 +29,7 @@ from marquise import (
     GetMovieScreeningsQuery,
     GetScreeningQuery,
     ListCinemasQuery,
-    ListMoviesUseCase,
+    ListMoviesQuery,
     MarquiseFactory,
     MovieNotFoundError,
     MovieUseCases,
@@ -62,7 +62,7 @@ def factory() -> MagicMock:
         GetCinemaMoviesQuery, instance=True
     )
     fake.movies = create_autospec(MovieUseCases, instance=True)
-    fake.movies.list_movies_use_case = create_autospec(ListMoviesUseCase, instance=True)
+    fake.movies.list_movies_query = create_autospec(ListMoviesQuery, instance=True)
     fake.movies.get_movie_query = create_autospec(GetMovieQuery, instance=True)
     fake.movies.get_movie_screenings_query = create_autospec(
         GetMovieScreeningsQuery, instance=True
@@ -556,7 +556,7 @@ def test_unhandled_exception_returns_generic_500(
 
 def test_list_movies(client: TestClient, factory: MagicMock) -> None:
     """GET /movies returns the use case's movies."""
-    factory.movies.list_movies_use_case.execute.return_value = SimpleNamespace(
+    factory.movies.list_movies_query.execute.return_value = SimpleNamespace(
         movies=[
             SimpleNamespace(
                 id="mov-1",
@@ -596,16 +596,16 @@ def test_list_movies(client: TestClient, factory: MagicMock) -> None:
 def test_list_movies_delegates_to_use_case_with_title_filter(
     client: TestClient, factory: MagicMock
 ) -> None:
-    """GET /movies calls list_movies_use_case with the title filter and paging."""
-    factory.movies.list_movies_use_case.execute.return_value = SimpleNamespace(
+    """GET /movies calls list_movies_query with the title filter and paging."""
+    factory.movies.list_movies_query.execute.return_value = SimpleNamespace(
         movies=[], total=0
     )
 
     response = client.get("/v1/movies", params={"title": "Odyssey"})
 
     assert response.status_code == 200
-    factory.movies.list_movies_use_case.execute.assert_awaited_once_with(
-        ListMoviesUseCase.InputData(title="Odyssey", page=1, size=50)
+    factory.movies.list_movies_query.execute.assert_awaited_once_with(
+        ListMoviesQuery.InputData(title="Odyssey", page=1, size=50)
     )
 
 
@@ -613,7 +613,7 @@ def test_list_movies_converts_ids_to_tuple(
     client: TestClient, factory: MagicMock
 ) -> None:
     """GET /movies maps repeated IDs into immutable use-case DTO input."""
-    factory.movies.list_movies_use_case.execute.return_value = SimpleNamespace(
+    factory.movies.list_movies_query.execute.return_value = SimpleNamespace(
         movies=[], total=0
     )
 
@@ -623,14 +623,25 @@ def test_list_movies_converts_ids_to_tuple(
     )
 
     assert response.status_code == 200
-    factory.movies.list_movies_use_case.execute.assert_awaited_once_with(
-        ListMoviesUseCase.InputData(ids=("mov-1", "mov-2"), page=1, size=2)
+    factory.movies.list_movies_query.execute.assert_awaited_once_with(
+        ListMoviesQuery.InputData(ids=("mov-1", "mov-2"), page=1, size=2)
     )
+
+
+@pytest.mark.parametrize("movie_id", ["", "   "])
+def test_list_movies_rejects_a_blank_id_with_422(
+    client: TestClient, factory: MagicMock, movie_id: str
+) -> None:
+    """A blank or whitespace-only movie ID is a 422 and reads nothing."""
+    response = client.get("/v1/movies", params={"ids": movie_id, "size": "1"})
+
+    assert response.status_code == 422
+    factory.movies.list_movies_query.execute.assert_not_awaited()
 
 
 def test_list_movies_pagination(client: TestClient, factory: MagicMock) -> None:
     """The router forwards page/size and reports the use case's total."""
-    factory.movies.list_movies_use_case.execute.return_value = SimpleNamespace(
+    factory.movies.list_movies_query.execute.return_value = SimpleNamespace(
         movies=[
             SimpleNamespace(
                 id="mov-1",
@@ -674,8 +685,8 @@ def test_list_movies_pagination(client: TestClient, factory: MagicMock) -> None:
     assert body["total"] == 5
     assert body["page"] == 2
     assert body["size"] == 2
-    factory.movies.list_movies_use_case.execute.assert_awaited_once_with(
-        ListMoviesUseCase.InputData(title=None, page=2, size=2)
+    factory.movies.list_movies_query.execute.assert_awaited_once_with(
+        ListMoviesQuery.InputData(title=None, page=2, size=2)
     )
 
 
@@ -745,7 +756,7 @@ def test_get_movie_is_cached(client: TestClient, factory: MagicMock) -> None:
 
 def test_list_movies_is_cached(client: TestClient, factory: MagicMock) -> None:
     """A second identical request reuses the cached result instead of re-executing."""
-    factory.movies.list_movies_use_case.execute.return_value = SimpleNamespace(
+    factory.movies.list_movies_query.execute.return_value = SimpleNamespace(
         movies=[
             SimpleNamespace(
                 id="mov-1",
@@ -772,7 +783,7 @@ def test_list_movies_is_cached(client: TestClient, factory: MagicMock) -> None:
     assert first.status_code == 200
     assert second.status_code == 200
     assert first.json() == second.json()
-    factory.movies.list_movies_use_case.execute.assert_awaited_once()
+    factory.movies.list_movies_query.execute.assert_awaited_once()
 
 
 def test_get_cinema_screenings_is_cached(
@@ -1808,11 +1819,11 @@ def test_list_movies_preserves_opaque_slash_id(
     client: TestClient, factory: MagicMock
 ) -> None:
     """The one-ID query preserves slashes that cannot survive route matching."""
-    factory.movies.list_movies_use_case.execute.return_value = SimpleNamespace(
+    factory.movies.list_movies_query.execute.return_value = SimpleNamespace(
         movies=[], total=0
     )
     response = client.get("/v1/movies?ids=catalogue%2Fid&page=1&size=1")
     assert response.status_code == 200
-    factory.movies.list_movies_use_case.execute.assert_awaited_once_with(
-        ListMoviesUseCase.InputData(ids=("catalogue/id",), page=1, size=1)
+    factory.movies.list_movies_query.execute.assert_awaited_once_with(
+        ListMoviesQuery.InputData(ids=("catalogue/id",), page=1, size=1)
     )
