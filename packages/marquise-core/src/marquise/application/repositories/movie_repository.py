@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from marquise.application.page import Page
 from marquise.domain.entities import Movie
 from marquise.domain.value_objects import MovieId
 
@@ -17,19 +16,6 @@ class MovieRepository(ABC):
         """Create a movie or reuse its identity/title without changing details.
 
         A title already assigned to another known identity must be rejected.
-        """
-        ...
-
-    @abstractmethod
-    async def find_by_ids(self, movie_ids: list[MovieId]) -> list[Movie]:
-        """Retrieve movies by a list of unique identifiers.
-
-        Args:
-            movie_ids: The IDs of the movies to find.
-
-        Returns:
-            The matching movies. IDs with no matching movie are silently
-            omitted — the returned list may be shorter than ``movie_ids``.
         """
         ...
 
@@ -59,28 +45,5 @@ class MovieRepository(ABC):
 
         Returns:
             True if a movie with that ID exists, False otherwise.
-        """
-        ...
-
-    @abstractmethod
-    async def find_all(
-        self,
-        title_filter: str | None = None,
-        limit: int | None = None,
-        offset: int = 0,
-    ) -> Page[Movie]:
-        """Retrieve movies, optionally filtered by title and paginated.
-
-        Args:
-            title_filter: An optional substring to match against movie
-                titles (case-insensitive). If None, all movies are returned.
-            limit: Max number of movies to return. If None, all matching
-                movies are returned unbounded.
-            offset: Number of matching movies to skip before returning
-                results.
-
-        Returns:
-            A ``Page[Movie]`` with the matching movies and the total count
-            matching ``title_filter``, ignoring ``limit``/``offset``.
         """
         ...

@@ -12,7 +12,7 @@ from marquise.domain.entities import Cinema
 class SourceAdapter(Protocol):
     """Protocol for source adapter implementations.
 
-    Each adapter wraps a ``ShowtimeSource`` (infrastructure scraper) and
+    Each adapter wraps its own scraper gateway protocol (``<Name>Scraper``) and
     translates ``Cinema`` domain entities into the source-specific
     parameters, then parses the scraper output into typed rows.
     """

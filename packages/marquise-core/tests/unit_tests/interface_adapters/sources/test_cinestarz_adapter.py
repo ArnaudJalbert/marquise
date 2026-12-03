@@ -10,9 +10,7 @@ import pytest
 from marquise.application.sources import MovieEnrichmentData
 from marquise.domain.entities import Cinema
 from marquise.domain.value_objects import CinemaId
-from marquise.interface_adapters.gateways.showtime_source import (
-    ShowtimeSource,
-)
+from marquise.interface_adapters.gateways.cinestarz_scraper import CineStarzScraper
 from marquise.interface_adapters.sources.cinestarz import (
     CineStarzAdapter,
 )
@@ -30,7 +28,7 @@ async def test_fetch_showtimes_maps_cinema_to_venue_key(
     name: str, venue_key: str
 ) -> None:
     """Exact Cine Starz cinema names resolve to their venue keys."""
-    source = create_autospec(ShowtimeSource, instance=True)
+    source = create_autospec(CineStarzScraper, instance=True)
     source.fetch_showtimes.return_value = []
     cinema = Cinema(id=CinemaId(value="cin-cinestarz"), name=name)
     start = datetime(2026, 8, 26, tzinfo=UTC)
@@ -47,7 +45,7 @@ async def test_fetch_showtimes_maps_cinema_to_venue_key(
 @pytest.mark.asyncio
 async def test_fetch_showtimes_rejects_unknown_cinema() -> None:
     """Unmapped cinema does not call source."""
-    source = create_autospec(ShowtimeSource, instance=True)
+    source = create_autospec(CineStarzScraper, instance=True)
     cinema = Cinema(id=CinemaId(value="cin-unknown"), name="Unknown Cinema")
 
     with pytest.raises(ValueError, match="No Cine Starz venue mapping"):
@@ -61,7 +59,7 @@ async def test_fetch_showtimes_rejects_unknown_cinema() -> None:
 @pytest.mark.asyncio
 async def test_fetch_movie_detail_delegates_to_source() -> None:
     """Movie identifier passes through unchanged."""
-    source = create_autospec(ShowtimeSource, instance=True)
+    source = create_autospec(CineStarzScraper, instance=True)
     source.fetch_movie_detail.return_value = {"description": "Story"}
 
     result = await CineStarzAdapter(source).fetch_movie_detail(

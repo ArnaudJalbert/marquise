@@ -18,6 +18,9 @@ from marquise.infrastructure.postgres.gateways.cinema_source_assignment import (
     PostgresCinemaSourceAssignmentGateway,
 )
 from marquise.infrastructure.postgres.gateways.movie import PostgresMovieGateway
+from marquise.infrastructure.postgres.gateways.movie_reader import (
+    PostgresMovieReadGateway,
+)
 from marquise.infrastructure.postgres.gateways.screening import (
     PostgresScreeningGateway,
 )
@@ -94,6 +97,12 @@ def assignment_gateway(db_pool: asyncpg.Pool) -> PostgresCinemaSourceAssignmentG
 def movie_gateway(db_pool: asyncpg.Pool) -> PostgresMovieGateway:
     """Provide a PostgresMovieGateway on the test schema."""
     return PostgresMovieGateway(pool=db_pool, schema=TEST_SCHEMA)
+
+
+@pytest.fixture
+def movie_read_gateway(db_pool: asyncpg.Pool) -> PostgresMovieReadGateway:
+    """Provide a PostgresMovieReadGateway on the test schema."""
+    return PostgresMovieReadGateway(pool=db_pool, schema=TEST_SCHEMA)
 
 
 @pytest.fixture

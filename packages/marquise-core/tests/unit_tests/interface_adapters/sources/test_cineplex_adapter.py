@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
+from unittest.mock import NonCallableMagicMock, create_autospec
 
 import pytest
 
 from marquise.application.sources import MovieEnrichmentData
 from marquise.domain.entities import Cinema
 from marquise.domain.value_objects import CinemaId
+from marquise.interface_adapters.gateways.cineplex_scraper import CineplexScraper
 from marquise.interface_adapters.sources.cineplex import (
     CineplexAdapter,
 )
@@ -34,15 +35,15 @@ def unknown_cinema() -> Cinema:
 
 
 @pytest.fixture
-def mock_source() -> AsyncMock:
+def mock_source() -> NonCallableMagicMock:
     """Provide a mocked CineplexSource."""
-    return AsyncMock()
+    return create_autospec(CineplexScraper, instance=True)
 
 
 @pytest.mark.asyncio
 async def test_fetch_showtimes_maps_cinema_to_location_id(
     sample_cinema: Cinema,
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify correct location_id is passed to the source."""
     start = datetime(2026, 6, 7, tzinfo=UTC)
@@ -62,7 +63,7 @@ async def test_fetch_showtimes_maps_cinema_to_location_id(
 
 @pytest.mark.asyncio
 async def test_fetch_showtimes_maps_scotiabank_alias_to_same_location_id(
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify the English 'Scotiabank Cinema Montreal' name resolves too."""
     start = datetime(2026, 6, 7, tzinfo=UTC)
@@ -83,7 +84,7 @@ async def test_fetch_showtimes_maps_scotiabank_alias_to_same_location_id(
 
 @pytest.mark.asyncio
 async def test_fetch_showtimes_maps_royalmount_to_location_id(
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify 'Cinéma Cineplex Royalmount' resolves to location_id 9121."""
     start = datetime(2026, 6, 7, tzinfo=UTC)
@@ -105,7 +106,7 @@ async def test_fetch_showtimes_maps_royalmount_to_location_id(
 @pytest.mark.asyncio
 async def test_fetch_showtimes_dedupes_same_movie_and_showtime(
     sample_cinema: Cinema,
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify rows sharing (movie_title, showtime) collapse to one."""
     start = datetime(2026, 6, 7, tzinfo=UTC)
@@ -132,7 +133,7 @@ async def test_fetch_showtimes_dedupes_same_movie_and_showtime(
 @pytest.mark.asyncio
 async def test_fetch_showtimes_dedupes_same_external_id_different_titles(
     sample_cinema: Cinema,
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify rows sharing an external_id collapse even with different titles.
 
@@ -165,7 +166,7 @@ async def test_fetch_showtimes_dedupes_same_external_id_different_titles(
 @pytest.mark.asyncio
 async def test_fetch_showtimes_blank_title_row_still_claims_its_external_id(
     sample_cinema: Cinema,
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify a blank-title row is deduped before it is dropped.
 
@@ -196,7 +197,7 @@ async def test_fetch_showtimes_blank_title_row_still_claims_its_external_id(
 @pytest.mark.asyncio
 async def test_fetch_showtimes_keeps_equivalent_showtimes_spelled_differently(
     sample_cinema: Cinema,
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify rows without a session ID dedupe on the raw showtime string.
 
@@ -227,7 +228,7 @@ async def test_fetch_showtimes_keeps_equivalent_showtimes_spelled_differently(
 @pytest.mark.asyncio
 async def test_fetch_showtimes_raises_for_unknown_cinema(
     unknown_cinema: Cinema,
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify ValueError for unmapped cinema."""
     start = datetime(2026, 6, 7, tzinfo=UTC)
@@ -242,7 +243,7 @@ async def test_fetch_showtimes_raises_for_unknown_cinema(
 
 @pytest.mark.asyncio
 async def test_fetch_movie_detail_delegates_to_source(
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify fetch_movie_detail passes the slug to the source."""
     mock_source.fetch_movie_detail.return_value = {"description": "A movie"}
@@ -256,7 +257,7 @@ async def test_fetch_movie_detail_delegates_to_source(
 
 @pytest.mark.asyncio
 async def test_fetch_movie_detail_returns_none(
-    mock_source: AsyncMock,
+    mock_source: NonCallableMagicMock,
 ) -> None:
     """Verify None when source returns None."""
     mock_source.fetch_movie_detail.return_value = None
