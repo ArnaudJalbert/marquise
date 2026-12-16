@@ -34,7 +34,7 @@ EXPECTED_PUBLIC_SURFACE: set[str] = {
     "ImportScreeningsCommand",
     "CreateSourceCommand",
     "DeleteCinemaCommand",
-    "DeleteSourceUseCase",
+    "DeleteSourceCommand",
     "FetchScreeningsFromSourceQuery",
     "GetCinemaMoviesQuery",
     "GetCinemaQuery",
