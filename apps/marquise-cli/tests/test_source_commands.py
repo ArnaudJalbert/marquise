@@ -14,8 +14,8 @@ from marquise import (
     CinemaNotFoundError,
     CinemaSourceAssignmentAlreadyExistsError,
     CinemaSourceAssignmentNotFoundError,
-    CreateSourceUseCase,
-    DeleteSourceUseCase,
+    CreateSourceCommand,
+    DeleteSourceCommand,
     ListCinemasQuery,
     ListRegistrySourcesQuery,
     ListSourcesQuery,
@@ -175,15 +175,15 @@ async def test_source_register_new_source(
     mock_factory: MagicMock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Verify source register executes create use case after prompting."""
-    create_use_case = create_autospec(CreateSourceUseCase, instance=True)
-    create_use_case.execute = AsyncMock(
-        return_value=SimpleNamespace(name="cinemacinema")
+    create_command = create_autospec(CreateSourceCommand, instance=True)
+    create_command.execute.return_value = CreateSourceCommand.OutputData(
+        source_name="cinemacinema"
     )
     mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query([])
-    mock_factory.sources.create_source_use_case = create_use_case
+    mock_factory.sources.create_source_command = create_command
 
     with patch("marquise_cli.source_commands.register_command.questionary") as mock_q:
         mock_q.text.return_value.ask_async = AsyncMock(
@@ -192,12 +192,12 @@ async def test_source_register_new_source(
         await run_register_sources(mock_factory)
 
     assert "Created: cinemacinema" in capsys.readouterr().out
-    create_use_case.InputData.assert_called_once_with(
+    create_command.InputData.assert_called_once_with(
         name="cinemacinema",
         display_name="Cinéma Cinéma",
         description="Showtimes for Beaubien",
     )
-    create_use_case.execute.assert_awaited_once()
+    create_command.execute.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -205,19 +205,19 @@ async def test_source_register_all_existing(
     mock_factory: MagicMock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Verify source register does not create existing sources."""
-    create_use_case = create_autospec(CreateSourceUseCase, instance=True)
+    create_command = create_autospec(CreateSourceCommand, instance=True)
     mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(
         [_SourceEntry("cinemacinema")]
     )
-    mock_factory.sources.create_source_use_case = create_use_case
+    mock_factory.sources.create_source_command = create_command
 
     await run_register_sources(mock_factory)
 
     assert "All registry sources are already" in capsys.readouterr().out
-    create_use_case.execute.assert_not_awaited()
+    create_command.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -225,15 +225,15 @@ async def test_source_unregister_success(
     mock_factory: MagicMock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Verify source unregister executes delete use case after confirmation."""
-    delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
-    delete_use_case.execute = AsyncMock()
+    delete_command = create_autospec(DeleteSourceCommand, instance=True)
+    delete_command.execute = AsyncMock()
     mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(
         [_SourceEntry("cinemacinema")]
     )
-    mock_factory.sources.delete_source_use_case = delete_use_case
+    mock_factory.sources.delete_source_command = delete_command
 
     with patch("marquise_cli.source_commands.unregister_command.questionary") as mock_q:
         mock_q.checkbox.return_value.ask_async = AsyncMock(
@@ -243,8 +243,8 @@ async def test_source_unregister_success(
         await run_unregister_sources(mock_factory)
 
     assert "Removed: cinemacinema" in capsys.readouterr().out
-    delete_use_case.InputData.assert_called_once_with(source_name="cinemacinema")
-    delete_use_case.execute.assert_awaited_once()
+    delete_command.InputData.assert_called_once_with(source_name="cinemacinema")
+    delete_command.execute.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -252,21 +252,21 @@ async def test_source_unregister_no_selection(
     mock_factory: MagicMock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Verify source unregister does not delete without selection."""
-    delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
+    delete_command = create_autospec(DeleteSourceCommand, instance=True)
     mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(
         [_SourceEntry("cinemacinema")]
     )
-    mock_factory.sources.delete_source_use_case = delete_use_case
+    mock_factory.sources.delete_source_command = delete_command
 
     with patch("marquise_cli.source_commands.unregister_command.questionary") as mock_q:
         mock_q.checkbox.return_value.ask_async = AsyncMock(return_value=[])
         await run_unregister_sources(mock_factory)
 
     assert "No sources selected." in capsys.readouterr().out
-    delete_use_case.execute.assert_not_awaited()
+    delete_command.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -274,15 +274,15 @@ async def test_source_unregister_empty_db(
     mock_factory: MagicMock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Verify source unregister exits when database has no sources."""
-    delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
+    delete_command = create_autospec(DeleteSourceCommand, instance=True)
     mock_factory.sources.list_registry_sources_query = _registry_query([])
     mock_factory.sources.list_sources_query = _list_query([])
-    mock_factory.sources.delete_source_use_case = delete_use_case
+    mock_factory.sources.delete_source_command = delete_command
 
     await run_unregister_sources(mock_factory)
 
     assert "No sources registered in the database." in capsys.readouterr().out
-    delete_use_case.execute.assert_not_awaited()
+    delete_command.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -290,14 +290,14 @@ async def test_source_unregister_cancelled_at_confirm(
     mock_factory: MagicMock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Verify source unregister does not delete when confirmation is declined."""
-    delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
+    delete_command = create_autospec(DeleteSourceCommand, instance=True)
     mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(
         [_SourceEntry("cinemacinema")]
     )
-    mock_factory.sources.delete_source_use_case = delete_use_case
+    mock_factory.sources.delete_source_command = delete_command
 
     with patch("marquise_cli.source_commands.unregister_command.questionary") as mock_q:
         mock_q.checkbox.return_value.ask_async = AsyncMock(
@@ -307,7 +307,7 @@ async def test_source_unregister_cancelled_at_confirm(
         await run_unregister_sources(mock_factory)
 
     assert "Cancelled." in capsys.readouterr().out
-    delete_use_case.execute.assert_not_awaited()
+    delete_command.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -315,15 +315,15 @@ async def test_source_unregister_partial_failure(
     mock_factory: MagicMock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Verify an unexpected delete failure stops unregister and propagates."""
-    delete_use_case = create_autospec(DeleteSourceUseCase, instance=True)
-    delete_use_case.execute = AsyncMock(side_effect=ValueError("Something went wrong"))
+    delete_command = create_autospec(DeleteSourceCommand, instance=True)
+    delete_command.execute = AsyncMock(side_effect=ValueError("Something went wrong"))
     mock_factory.sources.list_registry_sources_query = _registry_query(
         [_SourceEntry("cinemacinema")]
     )
     mock_factory.sources.list_sources_query = _list_query(
         [_SourceEntry("cinemacinema")]
     )
-    mock_factory.sources.delete_source_use_case = delete_use_case
+    mock_factory.sources.delete_source_command = delete_command
 
     with patch("marquise_cli.source_commands.unregister_command.questionary") as mock_q:
         mock_q.checkbox.return_value.ask_async = AsyncMock(

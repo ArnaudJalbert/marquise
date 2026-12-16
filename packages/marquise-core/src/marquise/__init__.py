@@ -17,6 +17,7 @@ from marquise.application.exceptions import (
     MetadataRateLimitedError,
     MetadataUnavailableError,
     MovieNotFoundError,
+    MovieWorkflowConflictError,
     ScreeningAlreadyExistsError,
     ScreeningExternalIdConflictError,
     ScreeningNotFoundError,
@@ -24,20 +25,6 @@ from marquise.application.exceptions import (
     SourceNotFoundError,
     TooManyMovieIdsError,
     TooManyScreeningDaysError,
-)
-from marquise.application.metadata import (
-    ProviderIdentity,
-)
-from marquise.application.movie_workflows import (
-    EnrichMovieInputData,
-    EnrichMovieOutputData,
-    MergeMoviesInputData,
-    MergeMoviesOutputData,
-    MovieMetadataSnapshot,
-    MovieMetadataValues,
-    MovieWorkflowConflictError,
-    RefreshMoviesInputData,
-    RefreshMoviesOutputData,
 )
 from marquise.application.queries.browse_screening_movies import (
     BrowseScreeningMoviesQuery,
@@ -65,12 +52,16 @@ from marquise.application.queries.list_registry_sources import (
 )
 from marquise.application.queries.list_sources import ListSourcesQuery
 from marquise.application.queries.search_screenings import SearchScreeningsQuery
+from marquise.application.repositories.metadata_repository import MetadataRepository
+from marquise.application.repositories.movie_metadata_repository import (
+    MovieMetadataRepository,
+)
 from marquise.application.use_cases.assign_source import AssignSourceCommand
 from marquise.application.use_cases.create_cinema import CreateCinemaCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
-from marquise.application.use_cases.create_source import CreateSourceUseCase
+from marquise.application.use_cases.create_source import CreateSourceCommand
 from marquise.application.use_cases.delete_cinema import DeleteCinemaCommand
-from marquise.application.use_cases.delete_source import DeleteSourceUseCase
+from marquise.application.use_cases.delete_source import DeleteSourceCommand
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.application.use_cases.merge_movies import MergeMoviesUseCase
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
@@ -86,20 +77,13 @@ from marquise.infrastructure.di.use_case_areas import (
 )
 
 __all__ = [
-    "ProviderIdentity",
+    "MetadataRepository",
+    "MovieMetadataRepository",
     "MetadataFailure",
     "MetadataUnavailableError",
     "MetadataRateLimitedError",
     "MetadataNotFoundError",
     "MetadataInvalidDataError",
-    "MovieMetadataValues",
-    "MovieMetadataSnapshot",
-    "EnrichMovieInputData",
-    "EnrichMovieOutputData",
-    "RefreshMoviesInputData",
-    "RefreshMoviesOutputData",
-    "MergeMoviesInputData",
-    "MergeMoviesOutputData",
     "MovieWorkflowConflictError",
     "RefreshMoviesUseCase",
     "MergeMoviesUseCase",
@@ -115,9 +99,9 @@ __all__ = [
     "CreateCinemaCommand",
     "CreateScreeningsCommand",
     "ImportScreeningsCommand",
-    "CreateSourceUseCase",
+    "CreateSourceCommand",
     "DeleteCinemaCommand",
-    "DeleteSourceUseCase",
+    "DeleteSourceCommand",
     "FetchScreeningsFromSourceQuery",
     "GetCinemaMoviesQuery",
     "GetCinemaQuery",

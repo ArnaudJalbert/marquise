@@ -6,8 +6,8 @@ import asyncpg
 
 from marquise.application.repositories import CinemaRepository
 from marquise.application.use_cases.assign_source import AssignSourceCommand
-from marquise.application.use_cases.create_source import CreateSourceUseCase
-from marquise.application.use_cases.delete_source import DeleteSourceUseCase
+from marquise.application.use_cases.create_source import CreateSourceCommand
+from marquise.application.use_cases.delete_source import DeleteSourceCommand
 from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
 from marquise.infrastructure.postgres.gateways.cinema_source_assignment import (
     PostgresCinemaSourceAssignmentGateway,
@@ -39,18 +39,14 @@ def _build_assignment_repository(
     )
 
 
-def build_create_source_use_case(
-    pool: asyncpg.Pool, schema: str
-) -> CreateSourceUseCase:
-    """Build source-creation use case."""
-    return CreateSourceUseCase(source_repository=_build_source_repository(pool, schema))
+def build_create_source_command(pool: asyncpg.Pool, schema: str) -> CreateSourceCommand:
+    """Build source-creation command."""
+    return CreateSourceCommand(source_repository=_build_source_repository(pool, schema))
 
 
-def build_delete_source_use_case(
-    pool: asyncpg.Pool, schema: str
-) -> DeleteSourceUseCase:
-    """Build source-deletion use case."""
-    return DeleteSourceUseCase(source_repository=_build_source_repository(pool, schema))
+def build_delete_source_command(pool: asyncpg.Pool, schema: str) -> DeleteSourceCommand:
+    """Build source-deletion command."""
+    return DeleteSourceCommand(source_repository=_build_source_repository(pool, schema))
 
 
 def build_assign_source_command(

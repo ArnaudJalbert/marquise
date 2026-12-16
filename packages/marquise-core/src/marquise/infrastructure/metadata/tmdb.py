@@ -19,7 +19,7 @@ from marquise.application.exceptions import (
     MetadataRequestRefusedError,
     MetadataUnavailableError,
 )
-from marquise.application.metadata import MetadataBatch
+from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.interface_adapters.gateways.tmdb_metadata_source import (
     TmdbMetadataError,
 )
@@ -102,7 +102,9 @@ class TmdbMetadataHttpSource:
         # even from the exception's context, not merely hidden when formatted.
         raise TmdbMetadataError(failure)
 
-    async def pages(self, path: str, params: dict[str, str]) -> MetadataBatch[dict]:
+    async def pages(
+        self, path: str, params: dict[str, str]
+    ) -> MetadataRepository.MetadataBatch[dict]:
         """Retrieve every page in order, or explicitly return incomplete rows."""
         rows: list[dict] = []
         page = 1
@@ -134,14 +136,16 @@ class TmdbMetadataHttpSource:
                 if page >= pages:
                     if len(rows) != total:
                         raise ValueError("incomplete results")
-                    return MetadataBatch(tuple(rows))
+                    return MetadataRepository.MetadataBatch(tuple(rows))
                 if len(rows) >= total:
                     raise ValueError("inconsistent results")
                 page += 1
             except TmdbMetadataError as error:
-                return MetadataBatch(tuple(rows), False, error.failure)
+                return MetadataRepository.MetadataBatch(
+                    tuple(rows), False, error.failure
+                )
             except (KeyError, TypeError, ValueError):
-                return MetadataBatch(
+                return MetadataRepository.MetadataBatch(
                     tuple(rows),
                     False,
                     MetadataPaginationError("Invalid TMDB response: pagination"),

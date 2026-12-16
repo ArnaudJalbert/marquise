@@ -11,13 +11,13 @@ The test boundary, Python mechanics, web testing and review red flags follow the
 | `domain/` | `unit_tests/domain/` | Nothing |
 | `application/` | `unit_tests/application/` | Repository ABCs via `create_autospec` |
 | `interface_adapters/` | `unit_tests/interface_adapters/` | Gateway `Protocol`s via `create_autospec` |
-| `infrastructure/postgres/gateways/` | `integration_tests/infrastructure/postgres/` | Real disposable database |
+| `infrastructure/postgres/gateways/` | `integration_tests/infrastructure/postgres/gateways/` | Real disposable database |
 | `infrastructure/` unit coverage | `unit_tests/infrastructure/` | Fakes, fixtures or stubbed fetchers |
 | Selected `infrastructure/sources/` HTTP clients | `integration_tests/infrastructure/sources/` | Loopback HTTP server |
 | `apps/marquise-api/` | `apps/marquise-api/tests/` | `MarquiseFactory` |
 | `apps/marquise-cli/` | `apps/marquise-cli/tests/` | `MarquiseFactory` |
 
-Paths are under `packages/marquise-core/tests/` unless a row names root `integration_tests/`. Adapter tests are unit tests; there is no `integration_tests/interface_adapters/`.
+Paths are under `packages/marquise-core/tests/` unless a row starts with `integration_tests/`, which sits at the repo root. Adapter tests are unit tests; there is no `integration_tests/interface_adapters/`.
 
 ## Python mechanics
 

@@ -251,3 +251,9 @@ def test_movie_accepts_none_optional_fields() -> None:
     assert movie.original_title is None
     assert movie.rating is None
     assert movie.origin_countries is None
+
+
+def test_source_identity_does_not_imply_enrichment() -> None:
+    """A Movie with a TMDB ID has no enrichment stamp until one succeeds."""
+    movie = Movie(id=MovieId("stable"), title="Source", tmdb_id="7340")
+    assert movie.metadata_enriched_at is None

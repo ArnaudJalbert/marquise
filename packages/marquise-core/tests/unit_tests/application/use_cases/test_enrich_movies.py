@@ -12,28 +12,22 @@ from marquise.application.exceptions import (
     MetadataNotFoundError,
     MetadataRateLimitedError,
     MetadataUnavailableError,
-)
-from marquise.application.metadata import (
-    MetadataBatch,
-    MetadataMovie,
-    MetadataRepository,
-    ProviderIdentity,
-    TitleFact,
-)
-from marquise.application.movie_workflows import (
-    MovieMetadataRepository,
-    MovieMetadataSnapshot,
-    MovieMetadataValues,
     MovieWorkflowConflictError,
+)
+from marquise.application.repositories.metadata_repository import MetadataRepository
+from marquise.application.repositories.movie_metadata_repository import (
+    MovieMetadataRepository,
 )
 from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
 
 MovieInput = EnrichMoviesUseCase.MovieInput
 
 
-def _snapshot(movie_id: str, tmdb_id: str | None = None) -> MovieMetadataSnapshot:
-    return MovieMetadataSnapshot(
-        movie_id, "1", MovieMetadataValues(title="Film"), tmdb_id
+def _snapshot(
+    movie_id: str, tmdb_id: str | None = None
+) -> MovieMetadataRepository.Snapshot:
+    return MovieMetadataRepository.Snapshot(
+        movie_id, "1", MovieMetadataRepository.Values(title="Film"), tmdb_id
     )
 
 
@@ -49,8 +43,10 @@ def movie_repository() -> Mock:
 def provider() -> Mock:
     """A provider that returns one complete detail per identity."""
     provider = create_autospec(MetadataRepository, instance=True)
-    provider.movie_details.side_effect = lambda identity: MetadataBatch(
-        (MetadataMovie(identity, ()),)
+    provider.movie_details.side_effect = lambda identity: (
+        MetadataRepository.MetadataBatch(
+            (MetadataRepository.MetadataMovie(identity, ()),)
+        )
     )
     return provider
 
@@ -71,7 +67,9 @@ async def test_enriches_with_the_identity_from_matching(
     output = await use_case.execute(use_case.InputData((MovieInput("one", "7"),)))
 
     assert output == use_case.OutputData(enriched_ids=("one",), not_enriched_ids=())
-    provider.movie_details.assert_awaited_once_with(ProviderIdentity("tmdb", "7"))
+    provider.movie_details.assert_awaited_once_with(
+        MetadataRepository.ProviderIdentity("tmdb", "7")
+    )
 
 
 @pytest.mark.asyncio
@@ -83,7 +81,9 @@ async def test_falls_back_to_the_stored_identity(
 
     await use_case.execute(use_case.InputData((MovieInput("one"),)))
 
-    provider.movie_details.assert_awaited_once_with(ProviderIdentity("tmdb", "9"))
+    provider.movie_details.assert_awaited_once_with(
+        MetadataRepository.ProviderIdentity("tmdb", "9")
+    )
 
 
 @pytest.mark.asyncio
@@ -109,8 +109,14 @@ async def test_expected_miss_skips_only_that_movie_and_continues(
 ) -> None:
     """A missing or invalid detail skips one Movie while the next enriches."""
     failure = failure_type("nope")
-    miss = MetadataBatch((), complete=False, failure=failure)
-    success = MetadataBatch((MetadataMovie(ProviderIdentity("tmdb", "8"), ()),))
+    miss = MetadataRepository.MetadataBatch((), complete=False, failure=failure)
+    success = MetadataRepository.MetadataBatch(
+        (
+            MetadataRepository.MetadataMovie(
+                MetadataRepository.ProviderIdentity("tmdb", "8"), ()
+            ),
+        )
+    )
     provider.movie_details.side_effect = [miss, success]
 
     output = await use_case.execute(
@@ -133,7 +139,7 @@ async def test_metadata_outage_stops_enrichment(
 ) -> None:
     """An outage propagates unchanged and stops before the next Movie."""
     failure = failure_type("provider down")
-    batch = MetadataBatch((), complete=False, failure=failure)
+    batch = MetadataRepository.MetadataBatch((), complete=False, failure=failure)
     provider.movie_details.side_effect = [batch]
     with pytest.raises(failure_type) as raised:
         await use_case.execute(
@@ -150,8 +156,12 @@ async def test_partial_batch_outage_stops_before_writing(
     """An outage with usable partial detail propagates without persisting it."""
     failure = MetadataUnavailableError("Partial")
     provider.movie_details.side_effect = None
-    provider.movie_details.return_value = MetadataBatch(
-        (MetadataMovie(ProviderIdentity("tmdb", "7"), ()),),
+    provider.movie_details.return_value = MetadataRepository.MetadataBatch(
+        (
+            MetadataRepository.MetadataMovie(
+                MetadataRepository.ProviderIdentity("tmdb", "7"), ()
+            ),
+        ),
         complete=False,
         failure=failure,
     )
@@ -176,8 +186,14 @@ async def test_mismatched_detail_identity_leaves_the_movie_not_enriched(
     use_case: EnrichMoviesUseCase, provider: Mock
 ) -> None:
     """TMDB answering with a different record is bad data, not a bug."""
-    provider.movie_details.side_effect = lambda identity: MetadataBatch(
-        (MetadataMovie(ProviderIdentity("tmdb", "other"), ()),)
+    provider.movie_details.side_effect = lambda identity: (
+        MetadataRepository.MetadataBatch(
+            (
+                MetadataRepository.MetadataMovie(
+                    MetadataRepository.ProviderIdentity("tmdb", "other"), ()
+                ),
+            )
+        )
     )
 
     output = await use_case.execute(use_case.InputData((MovieInput("one", "7"),)))
@@ -230,11 +246,11 @@ async def test_title_conflict_stores_year_and_warns(
 ) -> None:
     """A remake keeps its year suffix and names the Movie and conflicting title."""
     provider.movie_details.side_effect = None
-    provider.movie_details.return_value = MetadataBatch(
+    provider.movie_details.return_value = MetadataRepository.MetadataBatch(
         (
-            MetadataMovie(
-                ProviderIdentity("tmdb", "7"),
-                (TitleFact("Dune", "canonical", "en-US"),),
+            MetadataRepository.MetadataMovie(
+                MetadataRepository.ProviderIdentity("tmdb", "7"),
+                (MetadataRepository.TitleFact("Dune", "canonical", "en-US"),),
                 release_year=2021,
             ),
         )
@@ -261,11 +277,11 @@ async def test_title_conflict_stores_year_and_warns(
 def _untitled_year_conflict(provider: Mock, movie_repository: Mock) -> None:
     """Dune arrives without a year and its first write hits a title conflict."""
     provider.movie_details.side_effect = None
-    provider.movie_details.return_value = MetadataBatch(
+    provider.movie_details.return_value = MetadataRepository.MetadataBatch(
         (
-            MetadataMovie(
-                ProviderIdentity("tmdb", "7"),
-                (TitleFact("Dune", "canonical", "en-US"),),
+            MetadataRepository.MetadataMovie(
+                MetadataRepository.ProviderIdentity("tmdb", "7"),
+                (MetadataRepository.TitleFact("Dune", "canonical", "en-US"),),
             ),
         )
     )
@@ -293,8 +309,13 @@ async def test_title_conflict_falls_back_to_the_stored_year(
 ) -> None:
     """Without a provider year, the retry title uses the Movie's stored year."""
     _untitled_year_conflict(provider, movie_repository)
-    movie_repository.get.side_effect = lambda movie_id: MovieMetadataSnapshot(
-        movie_id, "1", MovieMetadataValues(title="Dune", release_year=1984), None
+    movie_repository.get.side_effect = lambda movie_id: (
+        MovieMetadataRepository.Snapshot(
+            movie_id,
+            "1",
+            MovieMetadataRepository.Values(title="Dune", release_year=1984),
+            None,
+        )
     )
 
     await use_case.execute(use_case.InputData((MovieInput("one", "7"),)))

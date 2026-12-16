@@ -4,8 +4,8 @@ from unittest.mock import create_autospec
 
 import pytest
 
-from marquise.application.metadata import ProviderIdentity
 from marquise.application.repositories import MovieRepository
+from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.domain.entities import Movie
 from marquise.domain.value_objects import MovieId
 from support.movie_import import MovieImport, Outcome, build_matcher, build_movie_import
@@ -62,7 +62,7 @@ async def test_matched_french_title_adopts_the_stored_english_title() -> None:
         [Movie(id=MovieId("english"), title="SPIDER MAN BRAND NEW DAY")],
         Outcome(
             "matched",
-            ProviderIdentity("tmdb", "969681"),
+            MetadataRepository.ProviderIdentity("tmdb", "969681"),
             titles=("Spider-Man: Brand New Day",),
             release_year=2026,
         ),
@@ -77,7 +77,11 @@ async def test_label_variants_in_one_import_share_the_matched_movie() -> None:
     """An unmatched label variant joins its matched sibling, creating one row."""
     command, repo = _command(
         [],
-        Outcome("matched", ProviderIdentity("tmdb", "1401459"), titles=("Fjord",)),
+        Outcome(
+            "matched",
+            MetadataRepository.ProviderIdentity("tmdb", "1401459"),
+            titles=("Fjord",),
+        ),
         Outcome("incomplete"),
     )
 
@@ -95,7 +99,7 @@ async def test_same_title_different_film_is_kept_apart_by_year() -> None:
         [Movie(id=MovieId("remake"), title="Sense and Sensibility", tmdb_id="2026")],
         Outcome(
             "matched",
-            ProviderIdentity("tmdb", "4584"),
+            MetadataRepository.ProviderIdentity("tmdb", "4584"),
             titles=("Sense and Sensibility",),
             release_year=1995,
         ),
