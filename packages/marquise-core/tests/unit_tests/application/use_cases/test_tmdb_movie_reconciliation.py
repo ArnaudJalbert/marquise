@@ -7,8 +7,8 @@ from unittest.mock import create_autospec
 import pytest
 
 from marquise.application.exceptions.movie import MovieIdentityConflictError
-from marquise.application.metadata import ProviderIdentity
 from marquise.application.repositories import MovieRepository
+from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.domain.entities import Movie
 from marquise.domain.value_objects import MovieId
 from support.movie_import import Outcome, build_match, build_matcher, build_movie_import
@@ -126,7 +126,9 @@ async def test_conflicting_tmdb_id_never_reuses_a_same_title_movie() -> None:
 async def test_other_provider_id_cannot_be_used_as_a_tmdb_id() -> None:
     """A future service's ids do not claim TMDB movie identities."""
     repo = create_autospec(MovieRepository, instance=True)
-    matcher = build_matcher(Outcome("matched", ProviderIdentity("other", "44")))
+    matcher = build_matcher(
+        Outcome("matched", MetadataRepository.ProviderIdentity("other", "44"))
+    )
     repo.find_by_titles.return_value = []
     repo.create_or_reuse.side_effect = lambda movie: movie
     command = build_movie_import(repo, matcher)

@@ -6,13 +6,9 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from marquise.application.exceptions.movie import MovieMetadataUnavailableError
-from marquise.application.metadata import ProviderIdentity
-from marquise.application.movie_workflows import (
-    MergeMoviesInputData,
-    MergeMoviesOutputData,
+from marquise.application.repositories.metadata_repository import MetadataRepository
+from marquise.application.repositories.movie_metadata_repository import (
     MovieMetadataRepository,
-    MovieMetadataSnapshot,
-    MovieMetadataValues,
 )
 
 if TYPE_CHECKING:
@@ -28,10 +24,14 @@ class MergeMoviesUseCase:
         self._repository = repository
         self._matcher = matcher
 
-    async def execute(self, input_data: MergeMoviesInputData) -> MergeMoviesOutputData:
+    async def execute(
+        self, input_data: MovieMetadataRepository.MergeRequest
+    ) -> MovieMetadataRepository.MergeResult:
         """Preview without writes or apply exactly the approved evidence."""
         preview = await self._repository.merge(
-            MergeMoviesInputData(input_data.survivor_id, input_data.duplicate_ids)
+            MovieMetadataRepository.MergeRequest(
+                input_data.survivor_id, input_data.duplicate_ids
+            )
         )
         snapshots = input_data.approved_snapshot or preview.snapshots
         blockers, identity = await self._validate(input_data, snapshots)
@@ -41,7 +41,9 @@ class MergeMoviesUseCase:
         ):
             blockers.append("Approved identity is missing or changed")
         if blockers:
-            return MergeMoviesOutputData("blocked", snapshots, blockers=tuple(blockers))
+            return MovieMetadataRepository.MergeResult(
+                "blocked", snapshots, blockers=tuple(blockers)
+            )
         if input_data.approved_snapshot is None:
             return replace(preview, confirmed_identity=identity)
         # Persistence also recognizes an exact unchanged post-state on retry.
@@ -49,9 +51,9 @@ class MergeMoviesUseCase:
 
     async def _validate(
         self,
-        request: MergeMoviesInputData,
-        snapshots: tuple[MovieMetadataSnapshot, ...],
-    ) -> tuple[list[str], ProviderIdentity | None]:
+        request: MovieMetadataRepository.MergeRequest,
+        snapshots: tuple[MovieMetadataRepository.Snapshot, ...],
+    ) -> tuple[list[str], MetadataRepository.ProviderIdentity | None]:
         ids = (request.survivor_id, *request.duplicate_ids)
         if len(snapshots) != len(ids) or {s.movie_id for s in snapshots} != set(ids):
             return ["Snapshots must cover each target exactly once"], None
@@ -83,8 +85,8 @@ class MergeMoviesUseCase:
         return blockers, identities[0] if identities else None
 
     async def _confirmed_identity(
-        self, title: str, values: MovieMetadataValues
-    ) -> ProviderIdentity | None:
+        self, title: str, values: MovieMetadataRepository.Values
+    ) -> MetadataRepository.ProviderIdentity | None:
         """Match one movie. An outage blocks the merge rather than failing it."""
         movie = self._matcher.MovieInput(
             title,
