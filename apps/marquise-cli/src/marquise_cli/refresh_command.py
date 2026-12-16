@@ -5,13 +5,11 @@ import sys
 from marquise import (
     ApplicationError,
     MovieNotFoundError,
-    RefreshMoviesInputData,
-    RefreshMoviesOutputData,
     RefreshMoviesUseCase,
 )
 
 
-def _print_results(output: RefreshMoviesOutputData) -> int:
+def _print_results(output: RefreshMoviesUseCase.OutputData) -> int:
     """Show every stable movie ID and return a command exit status."""
     refreshed = skipped = failed = 0
     for result in output.results:
@@ -24,7 +22,9 @@ def _print_results(output: RefreshMoviesOutputData) -> int:
         else:
             failed += 1
             failure = result.failure
-            assert failure is not None  # Enforced by the public result DTO.
+            assert (
+                failure is not None
+            )  # Refresh gives every not enriched result a failure.
             print(f"[failed] {result.movie_id}: {failure}", file=sys.stderr)
     print(f"Done: {refreshed} refreshed, {skipped} skipped, {failed} failed.")
     return 1 if failed else 0
@@ -49,7 +49,7 @@ async def run_refresh_movies(
         print("Choose one movie ID or all movies.", file=sys.stderr)
         return 2
     try:
-        output = await executor.execute(RefreshMoviesInputData(movie_id=movie_id))
+        output = await executor.execute(executor.InputData(movie_id=movie_id))
     except MovieNotFoundError:
         print("Refresh failed: movie not found.", file=sys.stderr)
         return 1

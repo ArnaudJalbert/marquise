@@ -7,16 +7,14 @@ import pytest
 
 from marquise.application.exceptions import MetadataUnavailableError
 from marquise.application.exceptions.movie import MovieNotLinkedError
-from marquise.application.metadata import MetadataBatch, MetadataRepository
-from marquise.application.movie_workflows import (
-    MovieMetadataRepository,
-    MovieMetadataSnapshot,
-    MovieMetadataValues,
-)
 from marquise.application.queries.fetch_screenings_from_source import (
     FetchScreeningsFromSourceQuery,
 )
 from marquise.application.repositories import MovieRepository
+from marquise.application.repositories.metadata_repository import MetadataRepository
+from marquise.application.repositories.movie_metadata_repository import (
+    MovieMetadataRepository,
+)
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
 from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
@@ -307,12 +305,12 @@ async def test_enrichment_outage_propagates_after_screenings_are_saved() -> None
         (), 1, 0, 0, 0
     )
     provider = create_autospec(MetadataRepository, instance=True)
-    provider.movie_details.return_value = MetadataBatch(
+    provider.movie_details.return_value = MetadataRepository.MetadataBatch(
         (), complete=False, failure=MetadataUnavailableError("provider down")
     )
     metadata_movies = create_autospec(MovieMetadataRepository, instance=True)
-    metadata_movies.get.side_effect = lambda movie_id: MovieMetadataSnapshot(
-        movie_id, "1", MovieMetadataValues(title="Film"), tmdb_id="1"
+    metadata_movies.get.side_effect = lambda movie_id: MovieMetadataRepository.Snapshot(
+        movie_id, "1", MovieMetadataRepository.Values(title="Film"), tmdb_id="1"
     )
     enricher = EnrichMoviesUseCase(
         metadata_movies, provider, lambda: datetime(2026, 10, 31, tzinfo=UTC)

@@ -1,38 +1,38 @@
-"""Deterministic enrichment policy tests with atomic in-memory persistence."""
+"""Enrichment policy tests through Enrich and Refresh, with in-memory persistence."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import fields, replace
 from datetime import UTC, datetime
+from functools import partial
 from unittest.mock import Mock, create_autospec
 
 import pytest
 
-from marquise.application.metadata import (
-    LocalizedMovieMetadata,
-    MetadataBatch,
-    MetadataMovie,
-    MetadataRepository,
-    MovieCertification,
-    MovieMedia,
-    PersonFact,
-    ProviderIdentity,
-    TitleFact,
-)
-from marquise.application.movie_workflows import (
-    EnrichMovieInputData,
-    EnrichMovieOutputData,
-    MovieMetadataRepository,
-    MovieMetadataSnapshot,
-    MovieMetadataValues,
+from marquise.application.exceptions import (
+    MetadataInvalidDataError,
+    MetadataNotFoundError,
     MovieWorkflowConflictError,
-    RefreshMoviesInputData,
 )
-from marquise.application.use_cases.enrich_movies import _enrich, _select_values
+from marquise.application.repositories.metadata_repository import MetadataRepository
+from marquise.application.repositories.movie_metadata_repository import (
+    MovieMetadataRepository,
+)
+from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
 
+LocalizedMovieMetadata = MetadataRepository.LocalizedMovieMetadata
+MetadataBatch = MetadataRepository.MetadataBatch
+MetadataMovie = MetadataRepository.MetadataMovie
+MovieCertification = MetadataRepository.MovieCertification
+MovieMedia = MetadataRepository.MovieMedia
+PersonFact = MetadataRepository.PersonFact
+ProviderIdentity = MetadataRepository.ProviderIdentity
+TitleFact = MetadataRepository.TitleFact
+MovieMetadataSnapshot = MovieMetadataRepository.Snapshot
+MovieMetadataValues = MovieMetadataRepository.Values
 NOW = datetime(2026, 10, 30, tzinfo=UTC)
 IDENTITY = ProviderIdentity("tmdb", "123")
-REQUEST = EnrichMovieInputData("stable-movie", IDENTITY)
+MOVIE_ID = "stable-movie"
 SOURCE = MovieMetadataValues(
     title="Source",
     original_title="Original source",
@@ -55,7 +55,11 @@ def movies() -> Mock:
     repository = create_autospec(MovieMetadataRepository, instance=True)
     state = {
         "stable-movie": MovieMetadataSnapshot(
-            "stable-movie", "revision-1", SOURCE, screening_ids=("stable-screening",)
+            "stable-movie",
+            "revision-1",
+            SOURCE,
+            IDENTITY.id,
+            screening_ids=("stable-screening",),
         )
     }
 
@@ -103,25 +107,69 @@ def metadata() -> Mock:
     return repository
 
 
-class EnrichPolicy:
-    """Drive the enrichment policy shared by batch enrichment and refresh."""
-
-    def __init__(self, movies: Mock, metadata: Mock, clock: Callable) -> None:
-        self._dependencies = (movies, metadata, clock)
-
-    async def execute(self, request: EnrichMovieInputData) -> EnrichMovieOutputData:
-        """Apply the policy to one movie."""
-        return await _enrich(request, *self._dependencies)
+@pytest.fixture
+def enrich(movies: Mock, metadata: Mock) -> EnrichMoviesUseCase:
+    """Enrich with a fixed successful-write timestamp."""
+    return EnrichMoviesUseCase(movies, metadata, lambda: NOW)
 
 
-def use_case(movies: Mock, metadata: Mock) -> EnrichPolicy:
-    """Build the policy with a fixed successful-write timestamp."""
-    return EnrichPolicy(movies, metadata, lambda: NOW)
+async def enriched_status(enrich: EnrichMoviesUseCase, movie_id: str) -> str:
+    """Enrich one movie with the confirmed identity and report its status."""
+    output = await enrich.execute(
+        enrich.InputData((enrich.MovieInput(movie_id, IDENTITY.id),))
+    )
+    if movie_id in output.enriched_ids:
+        return "enriched"
+    return "not_enriched" if movie_id in output.not_enriched_ids else "unchanged"
+
+
+async def refreshed_status(refresh: RefreshMoviesUseCase, movie_id: str) -> str:
+    """Refresh one movie, raising any failure Enrich would not skip."""
+    output = await refresh.execute(refresh.InputData(movie_id))
+    result = output.results[0]
+    expected_misses = (MetadataNotFoundError, MetadataInvalidDataError)
+    if result.failure is not None and not isinstance(result.failure, expected_misses):
+        raise result.failure
+    return result.status
+
+
+type EnrichmentStatus = Callable[[str], Awaitable[str]]
+STATUS_DRIVERS = {
+    EnrichMoviesUseCase: enriched_status,
+    RefreshMoviesUseCase: refreshed_status,
+}
+
+
+@pytest.fixture(params=list(STATUS_DRIVERS))
+def use_case_class(request: pytest.FixtureRequest) -> type:
+    """Each use case that owns a copy of the enrichment policy."""
+    return request.param
+
+
+@pytest.fixture
+def enrichment_status(
+    use_case_class: type, movies: Mock, metadata: Mock
+) -> EnrichmentStatus:
+    """Run the policy for one movie through the parametrized use case."""
+    use_case = use_case_class(movies, metadata, lambda: NOW)
+    return partial(STATUS_DRIVERS[use_case_class], use_case)
+
+
+async def selected_values(
+    enrichment_status: EnrichmentStatus,
+    movies: Mock,
+    metadata: Mock,
+    movie: MetadataMovie,
+) -> MovieMetadataValues:
+    """Enrich from one provider movie and return the values written."""
+    metadata.movie_details.return_value = MetadataBatch((movie,))
+    assert await enrichment_status(MOVIE_ID) == "enriched"
+    return movies.update_metadata.call_args.args[1]
 
 
 @pytest.mark.asyncio
 async def test_selects_all_fields_and_preserves_stable_ids(
-    movies: Mock, metadata: Mock
+    enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock
 ) -> None:
     """English values win per field and only the intended ID is patched."""
     person = PersonFact(ProviderIdentity("tmdb", "person"), " Director ")
@@ -161,10 +209,9 @@ async def test_selects_all_fields_and_preserves_stable_ids(
             ),
         )
     )
-    result = await use_case(movies, metadata).execute(REQUEST)
-    assert result.status == "enriched"
-    snapshot = await movies.get(REQUEST.movie_id)
-    assert snapshot.movie_id == REQUEST.movie_id
+    assert await enrichment_status(MOVIE_ID) == "enriched"
+    snapshot = await movies.get(MOVIE_ID)
+    assert snapshot.movie_id == MOVIE_ID
     assert snapshot.screening_ids == ("stable-screening",)
     assert snapshot.tmdb_id == "123"
     assert snapshot.metadata_enriched_at == NOW
@@ -196,7 +243,9 @@ async def test_selects_all_fields_and_preserves_stable_ids(
 
 
 @pytest.mark.asyncio
-async def test_french_fallback_and_provider_order(movies: Mock, metadata: Mock) -> None:
+async def test_french_fallback_and_provider_order(
+    enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock
+) -> None:
     """French fills absent English media, never the title; ties keep provider order."""
     metadata.movie_details.return_value = MetadataBatch(
         (
@@ -227,7 +276,7 @@ async def test_french_fallback_and_provider_order(movies: Mock, metadata: Mock) 
             ),
         )
     )
-    assert (await use_case(movies, metadata).execute(REQUEST)).status == "enriched"
+    assert await enrichment_status(MOVIE_ID) == "enriched"
     values = movies.update_metadata.call_args.args[1]
     assert (values.title, values.description, values.poster_url) == (
         None,
@@ -241,7 +290,10 @@ async def test_french_fallback_and_provider_order(movies: Mock, metadata: Mock) 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("number", [None, 0, -1, True])
 async def test_unusable_values_preserve_source(
-    movies: Mock, metadata: Mock, number: int | None
+    enrichment_status: EnrichmentStatus,
+    movies: Mock,
+    metadata: Mock,
+    number: int | None,
 ) -> None:
     """Unusable metadata never clears source data."""
     metadata.movie_details.return_value = MetadataBatch(
@@ -267,22 +319,21 @@ async def test_unusable_values_preserve_source(
             ),
         )
     )
-    assert (await use_case(movies, metadata).execute(REQUEST)).status == "enriched"
+    assert await enrichment_status(MOVIE_ID) == "enriched"
     assert movies.update_metadata.call_args.args[1] == MovieMetadataValues()
-    assert (await movies.get(REQUEST.movie_id)).values == SOURCE
+    assert (await movies.get(MOVIE_ID)).values == SOURCE
 
 
 @pytest.mark.asyncio
 async def test_legacy_identity_enriches_once_and_refresh_reuses_policy(
-    movies: Mock, metadata: Mock
+    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
 ) -> None:
     """Legacy identity enriches once; explicit refresh fetches again."""
-    before = await movies.get(REQUEST.movie_id)
+    before = await movies.get(MOVIE_ID)
     movies.get.side_effect = None
     movies.get.return_value = replace(before, tmdb_id="123")
     movies.update_metadata.side_effect = None
-    case = use_case(movies, metadata)
-    assert (await case.execute(REQUEST)).status == "enriched"
+    assert await enriched_status(enrich, MOVIE_ID) == "enriched"
     written = movies.update_metadata.call_args.args[1]
     movies.get.return_value = replace(
         before,
@@ -290,11 +341,11 @@ async def test_legacy_identity_enriches_once_and_refresh_reuses_policy(
         metadata_enriched_at=NOW,
         values=replace(before.values, tmdb_vote_count=0),
     )
-    assert (await case.execute(REQUEST)).status == "unchanged"
+    assert await enriched_status(enrich, MOVIE_ID) == "unchanged"
     metadata.movie_details.assert_awaited_once()
     movies.update_metadata.assert_awaited_once()
     refresh = RefreshMoviesUseCase(movies, metadata, lambda: NOW)
-    result = await refresh.execute(RefreshMoviesInputData(REQUEST.movie_id))
+    result = await refresh.execute(RefreshMoviesUseCase.InputData(MOVIE_ID))
     assert result.results[0].status == "enriched"
     assert metadata.movie_details.await_count == 2
     assert movies.update_metadata.call_args.args[1] == written
@@ -302,47 +353,53 @@ async def test_legacy_identity_enriches_once_and_refresh_reuses_policy(
 
 @pytest.mark.asyncio
 async def test_stamped_movie_with_null_vote_count_backfills_once(
-    movies: Mock, metadata: Mock
+    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
 ) -> None:
     """A prior enrichment stamp does not block the score backfill."""
-    before = await movies.get(REQUEST.movie_id)
+    before = await movies.get(MOVIE_ID)
     stamped = replace(before, tmdb_id="123", metadata_enriched_at=NOW)
     movies.get.side_effect = None
     movies.get.return_value = stamped
     movies.update_metadata.side_effect = None
-    case = use_case(movies, metadata)
-    assert (await case.execute(REQUEST)).status == "enriched"
+    assert await enriched_status(enrich, MOVIE_ID) == "enriched"
     assert movies.update_metadata.call_args.args[1].tmdb_vote_count == 0
     movies.get.return_value = replace(
         stamped, values=replace(stamped.values, tmdb_vote_count=0)
     )
-    assert (await case.execute(REQUEST)).status == "unchanged"
+    assert await enriched_status(enrich, MOVIE_ID) == "unchanged"
     metadata.movie_details.assert_awaited_once_with(IDENTITY)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stage", ["collision", "clock"])
 async def test_failure_preserves_state_and_can_retry(
-    movies: Mock, metadata: Mock, stage: str
+    enrichment_status: EnrichmentStatus,
+    use_case_class: type,
+    movies: Mock,
+    metadata: Mock,
+    stage: str,
 ) -> None:
     """Internal errors raise and leave enrichment pending for a retry."""
-    before = await movies.get(REQUEST.movie_id)
+    before = await movies.get(MOVIE_ID)
     method = {
         "collision": movies.update_metadata,
     }.get(stage)
     if method is not None:
         method.side_effect = MovieWorkflowConflictError("collision")
-    case = (
-        EnrichPolicy(movies, metadata, lambda: datetime(2026, 10, 30))
+    naive_clock_use_case = use_case_class(
+        movies, metadata, lambda: datetime(2026, 10, 30)
+    )
+    status_of = (
+        partial(STATUS_DRIVERS[use_case_class], naive_clock_use_case)
         if stage == "clock"
-        else use_case(movies, metadata)
+        else enrichment_status
     )
     with pytest.raises((MovieWorkflowConflictError, ValueError)):
-        await case.execute(REQUEST)
+        await status_of(MOVIE_ID)
     if method is not None:
         method.side_effect = None
-    assert await movies.get(REQUEST.movie_id) == before
-    assert (await use_case(movies, metadata).execute(REQUEST)).status == "enriched"
+    assert await movies.get(MOVIE_ID) == before
+    assert await enrichment_status(MOVIE_ID) == "enriched"
 
 
 @pytest.mark.asyncio
@@ -351,61 +408,55 @@ async def test_failure_preserves_state_and_can_retry(
     [
         MetadataBatch((), complete=False),
         MetadataBatch(()),
-        MetadataBatch((MetadataMovie(IDENTITY, ()), MetadataMovie(IDENTITY, ()))),
+        MetadataBatch(
+            (
+                MetadataMovie(IDENTITY, ()),
+                MetadataMovie(IDENTITY, ()),
+            )
+        ),
         MetadataBatch((MetadataMovie(ProviderIdentity("tmdb", "wrong"), ()),)),
     ],
 )
 async def test_invalid_or_incomplete_detail_never_writes(
-    movies: Mock, metadata: Mock, batch: MetadataBatch[MetadataMovie]
+    enrichment_status: EnrichmentStatus,
+    movies: Mock,
+    metadata: Mock,
+    batch: MetadataBatch[MetadataMovie],
 ) -> None:
     """Incomplete and mismatched details cannot stamp success."""
     metadata.movie_details.return_value = batch
-    assert (await use_case(movies, metadata).execute(REQUEST)).status == "not_enriched"
+    assert await enrichment_status(MOVIE_ID) == "not_enriched"
     movies.update_metadata.assert_not_awaited()
-    assert (await movies.get(REQUEST.movie_id)).metadata_enriched_at is None
+    assert (await movies.get(MOVIE_ID)).metadata_enriched_at is None
 
 
 @pytest.mark.asyncio
-async def test_identity_conflict_and_other_provider_do_not_write(
-    movies: Mock, metadata: Mock
+async def test_existing_identity_cannot_be_stolen(
+    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
 ) -> None:
-    """Other providers never enter tmdb_id and existing identities cannot be stolen."""
-    case = use_case(movies, metadata)
-    assert (
-        await case.execute(replace(REQUEST, identity=ProviderIdentity("other", "123")))
-    ).status == "not_enriched"
-    before = await movies.get(REQUEST.movie_id)
+    """A movie already linked to another TMDB ID is never relinked."""
+    before = await movies.get(MOVIE_ID)
     movies.get.side_effect = None
     movies.get.return_value = replace(before, tmdb_id="different")
     with pytest.raises(MovieWorkflowConflictError):
-        await case.execute(REQUEST)
+        await enriched_status(enrich, MOVIE_ID)
     metadata.movie_details.assert_not_awaited()
     movies.update_metadata.assert_not_awaited()
 
 
-def test_selection_is_provider_independent() -> None:
-    """Equivalent facts select identical values regardless of the provider's label."""
-    movie = MetadataMovie(
-        IDENTITY, (), localized=(LocalizedMovieMetadata("fr-CA", "Titre"),)
-    )
-    assert _select_values(movie) == _select_values(
-        replace(movie, identity=ProviderIdentity("different", "opaque"))
-    )
-
-
 @pytest.mark.asyncio
 async def test_missing_movie_and_unconfirmed_refresh(
-    movies: Mock, metadata: Mock
+    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
 ) -> None:
     """Missing and unconfirmed movies report failures without provider lookup."""
-    assert (
-        await use_case(movies, metadata).execute(replace(REQUEST, movie_id="missing"))
-    ).status == "not_enriched"
+    assert await enriched_status(enrich, "missing") == "not_enriched"
+    unconfirmed = replace(await movies.get(MOVIE_ID), tmdb_id=None)
+    movies.get.side_effect = {MOVIE_ID: unconfirmed}.get
     refresh = RefreshMoviesUseCase(movies, metadata, lambda: NOW)
-    for movie_id in ("missing", REQUEST.movie_id):
-        assert (await refresh.execute(RefreshMoviesInputData(movie_id))).results[
-            0
-        ].status == "not_enriched"
+    for movie_id in ("missing", MOVIE_ID):
+        assert (
+            await refresh.execute(RefreshMoviesUseCase.InputData(movie_id))
+        ).results[0].status == "not_enriched"
     metadata.movie_details.assert_not_awaited()
 
 
@@ -414,7 +465,7 @@ async def test_refresh_lists_internal_error_and_continues(
     movies: Mock, metadata: Mock
 ) -> None:
     """One movie's internal enrichment error is listed, not fatal to the refresh."""
-    before = await movies.get(REQUEST.movie_id)
+    before = await movies.get(MOVIE_ID)
     first = replace(before, movie_id="a", tmdb_id="1")
     second = replace(before, movie_id="b", tmdb_id="2")
     movies.list_tmdb_movies.side_effect = None
@@ -428,21 +479,50 @@ async def test_refresh_lists_internal_error_and_continues(
         (MetadataMovie(identity, ()),)
     )
     result = await RefreshMoviesUseCase(movies, metadata, lambda: NOW).execute(
-        RefreshMoviesInputData()
+        RefreshMoviesUseCase.InputData()
     )
     failed, enriched = result.results
     assert (failed.movie_id, failed.status) == ("a", "not_enriched")
     assert type(failed.failure) is MovieWorkflowConflictError
     assert str(failed.failure) == "taken"
-    assert enriched == EnrichMovieOutputData("b", "enriched")
+    assert enriched == RefreshMoviesUseCase.MovieResult("b", "enriched")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("stored_tmdb_id", "failure"),
+    [(None, MetadataNotFoundError), ("different", MovieWorkflowConflictError)],
+)
+async def test_refresh_lists_a_movie_changed_since_listing(
+    movies: Mock,
+    metadata: Mock,
+    stored_tmdb_id: str | None,
+    failure: type[Exception],
+) -> None:
+    """A movie deleted or relinked after listing is listed, never refetched."""
+    listed = await movies.get(MOVIE_ID)
+    movies.list_tmdb_movies.side_effect = None
+    movies.list_tmdb_movies.return_value = (listed,)
+    movies.get.side_effect = None
+    movies.get.return_value = (
+        None if stored_tmdb_id is None else replace(listed, tmdb_id=stored_tmdb_id)
+    )
+    output = await RefreshMoviesUseCase(movies, metadata, lambda: NOW).execute(
+        RefreshMoviesUseCase.InputData()
+    )
+    assert type(output.results[0].failure) is failure
+    metadata.movie_details.assert_not_awaited()
+    movies.update_metadata.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_refresh_empty_set(movies: Mock, metadata: Mock) -> None:
     """No confirmed identities produce no fetches or writes."""
+    movies.list_tmdb_movies.side_effect = None
+    movies.list_tmdb_movies.return_value = ()
     assert (
         await RefreshMoviesUseCase(movies, metadata, lambda: NOW).execute(
-            RefreshMoviesInputData()
+            RefreshMoviesUseCase.InputData()
         )
     ).results == ()
     metadata.movie_details.assert_not_awaited()
@@ -459,15 +539,21 @@ async def test_refresh_empty_set(movies: Mock, metadata: Mock) -> None:
         "/relative",
     ],
 )
-def test_unusable_urls_are_not_selected(url: str) -> None:
+@pytest.mark.asyncio
+async def test_unusable_urls_are_not_selected(
+    enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock, url: str
+) -> None:
     """Malformed and non-HTTP media URLs preserve source poster and trailer."""
-    values = _select_values(
+    values = await selected_values(
+        enrichment_status,
+        movies,
+        metadata,
         MetadataMovie(
             IDENTITY,
             (),
             localized=(LocalizedMovieMetadata("fr-CA", poster_url=url),),
             media=(MovieMedia(url, "fr", "trailer", True),),
-        )
+        ),
     )
     assert values.poster_url is None
     assert values.trailer_url is None
@@ -497,8 +583,8 @@ async def test_equivalent_fake_providers_make_identical_use_case_decisions() -> 
                 ),
             )
         )
-        result = await use_case(repository, provider).execute(REQUEST)
-        assert result.status == "enriched"
+        enrich = EnrichMoviesUseCase(repository, provider, lambda: NOW)
+        assert await enriched_status(enrich, MOVIE_ID) == "enriched"
         provider.movie_details.assert_awaited_once_with(IDENTITY)
         repository.update_metadata.assert_awaited_once()
         expected, patch, tmdb_id, timestamp = repository.update_metadata.call_args.args
@@ -518,7 +604,10 @@ async def test_equivalent_fake_providers_make_identical_use_case_decisions() -> 
     )
 
 
-def test_provider_language_poster_is_selected() -> None:
+@pytest.mark.asyncio
+async def test_provider_language_poster_is_selected(
+    enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock
+) -> None:
     """A French provider poster is usable even without a regional locale."""
     movie = MetadataMovie(
         IDENTITY,
@@ -527,10 +616,14 @@ def test_provider_language_poster_is_selected() -> None:
             LocalizedMovieMetadata("fr", poster_url="https://example.org/poster.jpg"),
         ),
     )
-    assert _select_values(movie).poster_url == "https://example.org/poster.jpg"
+    values = await selected_values(enrichment_status, movies, metadata, movie)
+    assert values.poster_url == "https://example.org/poster.jpg"
 
 
-def test_canonical_english_title_and_english_poster_are_selected() -> None:
+@pytest.mark.asyncio
+async def test_canonical_english_title_and_english_poster_are_selected(
+    enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock
+) -> None:
     """TMDB's English title and poster beat translations and other languages."""
     movie = MetadataMovie(
         IDENTITY,
@@ -546,14 +639,14 @@ def test_canonical_english_title_and_english_poster_are_selected() -> None:
             LocalizedMovieMetadata("en", poster_url="https://example.org/en.jpg"),
         ),
     )
-    values = _select_values(movie)
+    values = await selected_values(enrichment_status, movies, metadata, movie)
     assert values.title == "Godzilla Minus One"
     assert values.poster_url == "https://example.org/en.jpg"
 
 
 @pytest.mark.asyncio
 async def test_title_owned_by_another_film_is_disambiguated_by_year(
-    movies: Mock, metadata: Mock
+    enrichment_status: EnrichmentStatus, movies: Mock, metadata: Mock
 ) -> None:
     """A remake's title conflict retries once with the release year appended."""
     update = movies.update_metadata.side_effect
@@ -568,6 +661,17 @@ async def test_title_owned_by_another_film_is_disambiguated_by_year(
         )
     )
 
-    assert (await use_case(movies, metadata).execute(REQUEST)).status == "enriched"
+    assert await enrichment_status(MOVIE_ID) == "enriched"
     titles = [call.args[1].title for call in movies.update_metadata.await_args_list]
     assert titles == ["Sense and Sensibility", "Sense and Sensibility (1995)"]
+
+
+@pytest.mark.asyncio
+async def test_blank_movie_id_is_rejected_before_any_read(
+    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
+) -> None:
+    """A blank stable movie ID is invalid input, so nothing is read or written."""
+    with pytest.raises(ValueError, match="blank"):
+        await enrich.execute(enrich.InputData((enrich.MovieInput(" "),)))
+    movies.get.assert_not_awaited()
+    metadata.movie_details.assert_not_awaited()

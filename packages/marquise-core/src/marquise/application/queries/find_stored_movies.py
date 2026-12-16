@@ -6,8 +6,8 @@ import logging
 from dataclasses import dataclass
 
 from marquise.application.exceptions.movie import MovieIdentityConflictError
-from marquise.application.metadata import ProviderIdentity
 from marquise.application.repositories import MovieRepository
+from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.domain.entities import Movie
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ class FindStoredMoviesQuery:
         source_identifier: str | None = None
         release_year: int | None = None
         matched_release_year: int | None = None
-        identity: ProviderIdentity | None = None
+        identity: MetadataRepository.ProviderIdentity | None = None
         matched_titles: tuple[str, ...] = ()
 
         def __post_init__(self) -> None:
@@ -36,7 +36,7 @@ class FindStoredMoviesQuery:
                 raise TypeError("matched_titles must be a tuple")
             self._check_optional(str, "source_identifier")
             self._check_optional(int, "release_year", "matched_release_year")
-            self._check_optional(ProviderIdentity, "identity")
+            self._check_optional(MetadataRepository.ProviderIdentity, "identity")
 
         def _check_optional(self, expected_type: type, *fields: str) -> None:
             for field in fields:

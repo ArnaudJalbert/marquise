@@ -15,7 +15,7 @@ The layer rules, boundaries, injection and review gate come from the shared `cod
 | Composition root | `packages/marquise-core/src/marquise/infrastructure/di/` |
 | Delivery | `apps/marquise-api`, `apps/marquise-cli` |
 
-Inside `application/` are `use_cases/` (commands, `*Command`), `queries/` (`*Query`), `repositories/` (storage ports), `readers/` (read-model ports), `sources/` (the `SourceRegistry` port, `ShowtimeRow`, `MovieEnrichmentData`), `exceptions/`, and `page.py` (`Page[ItemT]`, `calculate_page_offset`). `metadata.py` and `movie_workflows.py` hold the metadata contracts ([docs/metadata-contracts.md](../../metadata-contracts.md)).
+Inside `application/` are `use_cases/` (commands, `*Command`), `queries/` (`*Query`), `repositories/` (storage ports), `readers/` (read-model ports), `sources/` (the `SourceRegistry` port, `ShowtimeRow`, `MovieEnrichmentData`), `exceptions/`, and `page.py` (`Page[ItemT]`, `calculate_page_offset`). The metadata contracts live in `repositories/metadata_repository.py` and `repositories/movie_metadata_repository.py` ([docs/metadata-contracts.md](../../metadata-contracts.md)).
 
 ## Adapter layout
 
@@ -27,7 +27,7 @@ Group adapters by the application port they implement. Put a new adapter in the 
 | `repositories/` | `Postgres*Repository`, flat | `application/repositories/` |
 | `readers/` | `Postgres*Reader` | `application/readers/` |
 | `sources/` | `ScraperSourceRegistry`, one showtime adapter per source, the shared showtime parser | `application/sources/` |
-| `metadata/` | The TMDB adapter | `application/metadata.py` contracts |
+| `metadata/` | The TMDB adapter | `application/repositories/metadata_repository.py` |
 | `mappers.py` | Shared public mappers from gateway rows to entities and read models | |
 
 Infrastructure implements the gateway protocols: `infrastructure/postgres/` (config, pool, database, `gateways/`), `infrastructure/sources/<name>.py` (one scraper each), `infrastructure/metadata/tmdb.py`, and `infrastructure/di/`.
