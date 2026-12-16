@@ -16,7 +16,7 @@ from marquise.application.repositories.movie_metadata_repository import (
     MovieMetadataRepository,
 )
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
-from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
+from marquise.application.use_cases.enrich_movies import EnrichMoviesCommand
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.domain.entities import Movie
 from marquise.domain.value_objects import MovieId
@@ -217,7 +217,7 @@ async def test_movies_left_not_enriched_do_not_fail_the_import(
     command: ImportScreeningsCommand, create_screenings: Mock, enricher: Mock
 ) -> None:
     """A movie enrichment could not finish is left as it is; the import goes on."""
-    enricher.execute.return_value = EnrichMoviesUseCase.OutputData((), ("movie-1",))
+    enricher.execute.return_value = EnrichMoviesCommand.OutputData(())
 
     result = await command.execute(_input())
 
@@ -312,7 +312,7 @@ async def test_enrichment_outage_propagates_after_screenings_are_saved() -> None
     metadata_movies.get.side_effect = lambda movie_id: MovieMetadataRepository.Snapshot(
         movie_id, "1", MovieMetadataRepository.Values(title="Film"), tmdb_id="1"
     )
-    enricher = EnrichMoviesUseCase(
+    enricher = EnrichMoviesCommand(
         metadata_movies, provider, lambda: datetime(2026, 10, 31, tzinfo=UTC)
     )
     command = import_command(

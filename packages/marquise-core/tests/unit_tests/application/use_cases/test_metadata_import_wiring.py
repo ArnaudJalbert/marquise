@@ -114,7 +114,7 @@ async def test_real_matcher_and_enricher_capture_selected_source_movie() -> None
     from datetime import UTC, datetime
 
     from marquise.application.repositories.metadata_repository import MetadataRepository
-    from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
+    from marquise.application.use_cases.enrich_movies import EnrichMoviesCommand
     from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 
     identity = MetadataRepository.ProviderIdentity("tmdb", "123")
@@ -137,7 +137,7 @@ async def test_real_matcher_and_enricher_capture_selected_source_movie() -> None
         tmdb_id="123",
     )
     matcher = MatchMoviesUseCase(provider)
-    enricher = EnrichMoviesUseCase(
+    enricher = EnrichMoviesCommand(
         metadata_movies, provider, lambda: datetime(2026, 10, 31, tzinfo=UTC)
     )
     command = build_movie_import(movies, matcher, enricher)

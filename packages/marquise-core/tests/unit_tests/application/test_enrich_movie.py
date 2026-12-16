@@ -17,7 +17,7 @@ from marquise.application.repositories.metadata_repository import MetadataReposi
 from marquise.application.repositories.movie_metadata_repository import (
     MovieMetadataRepository,
 )
-from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
+from marquise.application.use_cases.enrich_movies import EnrichMoviesCommand
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
 
 LocalizedMovieMetadata = MetadataRepository.LocalizedMovieMetadata
@@ -108,19 +108,17 @@ def metadata() -> Mock:
 
 
 @pytest.fixture
-def enrich(movies: Mock, metadata: Mock) -> EnrichMoviesUseCase:
+def enrich(movies: Mock, metadata: Mock) -> EnrichMoviesCommand:
     """Enrich with a fixed successful-write timestamp."""
-    return EnrichMoviesUseCase(movies, metadata, lambda: NOW)
+    return EnrichMoviesCommand(movies, metadata, lambda: NOW)
 
 
-async def enriched_status(enrich: EnrichMoviesUseCase, movie_id: str) -> str:
+async def enriched_status(enrich: EnrichMoviesCommand, movie_id: str) -> str:
     """Enrich one movie with the confirmed identity and report its status."""
     output = await enrich.execute(
         enrich.InputData((enrich.MovieInput(movie_id, IDENTITY.id),))
     )
-    if movie_id in output.enriched_ids:
-        return "enriched"
-    return "not_enriched" if movie_id in output.not_enriched_ids else "unchanged"
+    return "enriched" if movie_id in output.enriched_ids else "not_enriched"
 
 
 async def refreshed_status(refresh: RefreshMoviesUseCase, movie_id: str) -> str:
@@ -135,7 +133,7 @@ async def refreshed_status(refresh: RefreshMoviesUseCase, movie_id: str) -> str:
 
 type EnrichmentStatus = Callable[[str], Awaitable[str]]
 STATUS_DRIVERS = {
-    EnrichMoviesUseCase: enriched_status,
+    EnrichMoviesCommand: enriched_status,
     RefreshMoviesUseCase: refreshed_status,
 }
 
@@ -326,7 +324,7 @@ async def test_unusable_values_preserve_source(
 
 @pytest.mark.asyncio
 async def test_legacy_identity_enriches_once_and_refresh_reuses_policy(
-    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
+    enrich: EnrichMoviesCommand, movies: Mock, metadata: Mock
 ) -> None:
     """Legacy identity enriches once; explicit refresh fetches again."""
     before = await movies.get(MOVIE_ID)
@@ -341,7 +339,7 @@ async def test_legacy_identity_enriches_once_and_refresh_reuses_policy(
         metadata_enriched_at=NOW,
         values=replace(before.values, tmdb_vote_count=0),
     )
-    assert await enriched_status(enrich, MOVIE_ID) == "unchanged"
+    assert await enriched_status(enrich, MOVIE_ID) == "not_enriched"
     metadata.movie_details.assert_awaited_once()
     movies.update_metadata.assert_awaited_once()
     refresh = RefreshMoviesUseCase(movies, metadata, lambda: NOW)
@@ -353,7 +351,7 @@ async def test_legacy_identity_enriches_once_and_refresh_reuses_policy(
 
 @pytest.mark.asyncio
 async def test_stamped_movie_with_null_vote_count_backfills_once(
-    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
+    enrich: EnrichMoviesCommand, movies: Mock, metadata: Mock
 ) -> None:
     """A prior enrichment stamp does not block the score backfill."""
     before = await movies.get(MOVIE_ID)
@@ -366,7 +364,7 @@ async def test_stamped_movie_with_null_vote_count_backfills_once(
     movies.get.return_value = replace(
         stamped, values=replace(stamped.values, tmdb_vote_count=0)
     )
-    assert await enriched_status(enrich, MOVIE_ID) == "unchanged"
+    assert await enriched_status(enrich, MOVIE_ID) == "not_enriched"
     metadata.movie_details.assert_awaited_once_with(IDENTITY)
 
 
@@ -432,7 +430,7 @@ async def test_invalid_or_incomplete_detail_never_writes(
 
 @pytest.mark.asyncio
 async def test_existing_identity_cannot_be_stolen(
-    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
+    enrich: EnrichMoviesCommand, movies: Mock, metadata: Mock
 ) -> None:
     """A movie already linked to another TMDB ID is never relinked."""
     before = await movies.get(MOVIE_ID)
@@ -446,7 +444,7 @@ async def test_existing_identity_cannot_be_stolen(
 
 @pytest.mark.asyncio
 async def test_missing_movie_and_unconfirmed_refresh(
-    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
+    enrich: EnrichMoviesCommand, movies: Mock, metadata: Mock
 ) -> None:
     """Missing and unconfirmed movies report failures without provider lookup."""
     assert await enriched_status(enrich, "missing") == "not_enriched"
@@ -583,7 +581,7 @@ async def test_equivalent_fake_providers_make_identical_use_case_decisions() -> 
                 ),
             )
         )
-        enrich = EnrichMoviesUseCase(repository, provider, lambda: NOW)
+        enrich = EnrichMoviesCommand(repository, provider, lambda: NOW)
         assert await enriched_status(enrich, MOVIE_ID) == "enriched"
         provider.movie_details.assert_awaited_once_with(IDENTITY)
         repository.update_metadata.assert_awaited_once()
@@ -668,7 +666,7 @@ async def test_title_owned_by_another_film_is_disambiguated_by_year(
 
 @pytest.mark.asyncio
 async def test_blank_movie_id_is_rejected_before_any_read(
-    enrich: EnrichMoviesUseCase, movies: Mock, metadata: Mock
+    enrich: EnrichMoviesCommand, movies: Mock, metadata: Mock
 ) -> None:
     """A blank stable movie ID is invalid input, so nothing is read or written."""
     with pytest.raises(ValueError, match="blank"):
