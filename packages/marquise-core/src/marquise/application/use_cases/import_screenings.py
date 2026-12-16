@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from marquise.application.use_cases.create_screenings import (
         CreateScreeningsCommand,
     )
-    from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
+    from marquise.application.use_cases.enrich_movies import EnrichMoviesCommand
     from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 
 logger = logging.getLogger(__name__)
@@ -106,7 +106,7 @@ class ImportScreeningsCommand:
         create_movies: CreateMoviesCommand,
         link_screenings: LinkScreeningsQuery,
         create_screenings: CreateScreeningsCommand,
-        enrich_movies: EnrichMoviesUseCase,
+        enrich_movies: EnrichMoviesCommand,
     ) -> None:
         self._fetch_screenings = fetch_screenings
         self._match_movies = match_movies

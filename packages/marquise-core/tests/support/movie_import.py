@@ -14,7 +14,7 @@ from marquise.application.repositories import MovieRepository
 from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.application.use_cases.create_movies import CreateMoviesCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
-from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
+from marquise.application.use_cases.enrich_movies import EnrichMoviesCommand
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 from marquise.domain.entities import Movie
@@ -74,8 +74,8 @@ def build_matcher(*outcomes: Outcome) -> AsyncMock:
 
 def build_unchanged_enricher() -> AsyncMock:
     """Return an enricher that leaves every movie as it is."""
-    enricher = autospec_use_case(EnrichMoviesUseCase)
-    enricher.execute.return_value = EnrichMoviesUseCase.OutputData((), ())
+    enricher = autospec_use_case(EnrichMoviesCommand)
+    enricher.execute.return_value = EnrichMoviesCommand.OutputData(())
     return enricher
 
 
@@ -84,7 +84,7 @@ def import_command(
     movies: MovieRepository,
     create_screenings: CreateScreeningsCommand,
     matcher: MatchMoviesUseCase | None = None,
-    enricher: EnrichMoviesUseCase | None = None,
+    enricher: EnrichMoviesCommand | None = None,
 ) -> ImportScreeningsCommand:
     """Build the real coordinator, mocking whatever a test doesn't exercise."""
     if isinstance(movies, NonCallableMagicMock):
@@ -182,7 +182,7 @@ class MovieImport:
         self,
         movies: MovieRepository,
         matcher: MatchMoviesUseCase | None = None,
-        enricher: EnrichMoviesUseCase | None = None,
+        enricher: EnrichMoviesCommand | None = None,
     ) -> None:
         self._movies = movies
         self._matcher = matcher
@@ -239,7 +239,7 @@ class MovieImport:
 def build_movie_import(
     movies: MovieRepository,
     matcher: MatchMoviesUseCase | None = None,
-    enricher: EnrichMoviesUseCase | None = None,
+    enricher: EnrichMoviesCommand | None = None,
 ) -> MovieImport:
     """Build the pipeline harness."""
     return MovieImport(movies, matcher, enricher)

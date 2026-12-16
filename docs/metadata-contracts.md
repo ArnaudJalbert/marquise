@@ -16,8 +16,8 @@ case's nested `InputData` and `OutputData`.
 |---|---|
 | `MetadataRepository`, with nested `ProviderIdentity`, `PersonFact`, `TitleFact`, `LocalizedMovieMetadata`, `MovieMedia`, `MovieCertification`, `MetadataMovie`, `MetadataBatch` and `MatchReason` | `application/repositories/metadata_repository.py` |
 | `MovieMetadataRepository`, with nested `Values`, `Snapshot`, `MergeRequest` and `MergeResult` | `application/repositories/movie_metadata_repository.py` |
-| Per-movie enrichment policy, as private methods | `EnrichMoviesUseCase` and `RefreshMoviesUseCase` each own a copy. Refresh skips the already-enriched check |
-| Enrich `MovieInput`, `InputData`, `OutputData` and `MovieResult` | Nested in `EnrichMoviesUseCase` |
+| Per-movie enrichment policy, as private methods | `EnrichMoviesCommand` and `RefreshMoviesUseCase` each own a copy. Refresh skips the already-enriched check |
+| Enrich `MovieInput`, `InputData` and `OutputData` | Nested in `EnrichMoviesCommand` |
 | Refresh `InputData`, `OutputData` and `MovieResult` | Nested in `RefreshMoviesUseCase` |
 | `MovieWorkflowConflictError` | `application/exceptions/movie.py` |
 

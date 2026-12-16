@@ -6,7 +6,6 @@ import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Literal
 from urllib.parse import urlsplit
 
 from marquise.application.exceptions import (
@@ -22,7 +21,7 @@ from marquise.application.repositories.movie_metadata_repository import (
 logger = logging.getLogger(__name__)
 
 
-class EnrichMoviesUseCase:
+class EnrichMoviesCommand:
     """Enrich movies once after identity confirmation, one at a time."""
 
     @dataclass(frozen=True, slots=True)
@@ -42,49 +41,41 @@ class EnrichMoviesUseCase:
 
     @dataclass(frozen=True, slots=True)
     class InputData:
-        movies: tuple[EnrichMoviesUseCase.MovieInput, ...]
+        movies: tuple[EnrichMoviesCommand.MovieInput, ...]
 
         def __post_init__(self) -> None:
             if not isinstance(self.movies, tuple):
                 raise TypeError("movies must be a tuple")
             for movie in self.movies:
-                if not isinstance(movie, EnrichMoviesUseCase.MovieInput):
+                if not isinstance(movie, EnrichMoviesCommand.MovieInput):
                     raise TypeError("movies must only contain MovieInput")
 
     @dataclass(frozen=True, slots=True)
     class OutputData:
         enriched_ids: tuple[str, ...]
-        not_enriched_ids: tuple[str, ...]
-
-    @dataclass(frozen=True, slots=True)
-    class MovieResult:
-        """What happened to one movie."""
-
-        movie_id: str
-        status: Literal["enriched", "unchanged", "not_enriched"]
 
     def __init__(
         self,
-        movie_repository: MovieMetadataRepository,
+        movie_metadata_repository: MovieMetadataRepository,
         metadata_repository: MetadataRepository,
         clock: Callable[[], datetime],
     ) -> None:
         """Inject persistence, provider facts and the successful-write clock."""
-        self._movies = movie_repository
-        self._metadata = metadata_repository
+        self._movie_metadata_repository = movie_metadata_repository
+        self._metadata_repository = metadata_repository
         self._clock = clock
 
     async def execute(self, input_data: InputData) -> OutputData:
         """Enrich every movie with a known identity.
 
-        Unexpected dependency errors propagate and stop enrichment.
+        Missing or invalid metadata, or a movie gone from storage, skips that
+        movie. Unexpected dependency errors propagate and stop enrichment.
 
         Args:
             input_data: The movies to enrich.
 
         Returns:
-            The IDs enriched, and the IDs skipped for missing or invalid metadata.
-            A movie with no known identity is in neither.
+            The IDs of the movies this run enriched.
 
         Raises:
             MetadataFailure: If metadata retrieval fails for any reason other
@@ -94,55 +85,53 @@ class EnrichMoviesUseCase:
                 release year.
             ValueError: If the clock returns a timestamp without a timezone.
         """
-        results = [
-            await self._enrich_one(movie.movie_id, movie.tmdb_id)
+        enriched_ids = [
+            movie.movie_id
             for movie in input_data.movies
+            if await self._enrich_one(movie.movie_id, movie.tmdb_id)
         ]
-        logger.info("Enrichment finished for %d movies", len(results))
-        return self._build_output(results)
+        logger.info(
+            "Enriched %d of %d movies", len(enriched_ids), len(input_data.movies)
+        )
+        return self.OutputData(enriched_ids=tuple(enriched_ids))
 
-    async def _enrich_one(self, movie_id: str, tmdb_id: str | None) -> MovieResult:
+    async def _enrich_one(self, movie_id: str, tmdb_id: str | None) -> bool:
         """Enrich one movie, skipping only missing or invalid metadata."""
         try:
-            return await self._enrich_known(movie_id, tmdb_id)
+            return await self._enrich_stored(movie_id, tmdb_id)
         except (MetadataNotFoundError, MetadataInvalidDataError) as error:
             logger.warning("Movie %s not enriched: %s", movie_id, type(error).__name__)
-            return self.MovieResult(movie_id, "not_enriched")
+            return False
 
-    async def _enrich_known(self, movie_id: str, tmdb_id: str | None) -> MovieResult:
-        """Enrich one movie. A movie with no known identity is left as it is."""
-        known_tmdb_id = await self._find_known_tmdb_id(movie_id, tmdb_id)
-        if known_tmdb_id is None:
-            return self.MovieResult(movie_id, "unchanged")
-        return await self._enrich(movie_id, known_tmdb_id)
-
-    async def _find_known_tmdb_id(
-        self, movie_id: str, tmdb_id: str | None
-    ) -> str | None:
-        """Return the identity from matching, or the one already stored."""
-        if tmdb_id is not None:
-            return tmdb_id
-        snapshot = await self._movies.get(movie_id)
-        return None if snapshot is None else snapshot.tmdb_id
-
-    async def _enrich(self, movie_id: str, tmdb_id: str) -> MovieResult:
-        """Write selected provider facts once, unless the movie is enriched."""
+    async def _enrich_stored(self, movie_id: str, tmdb_id: str | None) -> bool:
+        """Enrich a stored movie. A movie with no known identity is left as it is."""
         snapshot = await self._require_snapshot(movie_id)
-        self._require_same_identity(snapshot, tmdb_id)
-        if self._is_enriched(snapshot):
-            return self.MovieResult(movie_id, "unchanged")
-        identity = MetadataRepository.ProviderIdentity("tmdb", tmdb_id)
-        movie = await self._fetch_details(identity)
-        await self._write(snapshot, self._select_values(movie), tmdb_id)
-        return self.MovieResult(movie_id, "enriched")
+        known_tmdb_id = snapshot.tmdb_id if tmdb_id is None else tmdb_id
+        if known_tmdb_id is None:
+            logger.debug("Movie %s has no known identity", movie_id)
+            return False
+        return await self._enrich(snapshot, known_tmdb_id)
 
     async def _require_snapshot(
         self, movie_id: str
     ) -> MovieMetadataRepository.Snapshot:
-        snapshot = await self._movies.get(movie_id)
+        snapshot = await self._movie_metadata_repository.get(movie_id)
         if snapshot is None:
             raise MetadataNotFoundError("Movie not found")
         return snapshot
+
+    async def _enrich(
+        self, snapshot: MovieMetadataRepository.Snapshot, tmdb_id: str
+    ) -> bool:
+        """Write selected provider facts once, unless the movie is enriched."""
+        self._require_same_identity(snapshot, tmdb_id)
+        if self._is_enriched(snapshot):
+            return False
+        identity = MetadataRepository.ProviderIdentity("tmdb", tmdb_id)
+        movie = await self._fetch_details(identity)
+        await self._write(snapshot, self._select_values(movie), tmdb_id)
+        logger.info("Enriched movie %s from TMDB %s", snapshot.movie_id, tmdb_id)
+        return True
 
     @staticmethod
     def _require_same_identity(
@@ -162,7 +151,7 @@ class EnrichMoviesUseCase:
     async def _fetch_details(
         self, identity: MetadataRepository.ProviderIdentity
     ) -> MetadataRepository.MetadataMovie:
-        batch = await self._metadata.movie_details(identity)
+        batch = await self._metadata_repository.movie_details(identity)
         if batch.failure is not None:
             raise batch.failure
         if not batch.complete or len(batch.items) != 1:
@@ -287,13 +276,14 @@ class EnrichMoviesUseCase:
         tmdb_id: str,
     ) -> None:
         enriched_at = self._enriched_at()
+        repository = self._movie_metadata_repository
         try:
-            await self._movies.update_metadata(snapshot, values, tmdb_id, enriched_at)
+            await repository.update_metadata(snapshot, values, tmdb_id, enriched_at)
         except MovieWorkflowConflictError:
             retry = self._to_year_titled_values(snapshot, values)
             if retry is None:
                 raise
-            await self._movies.update_metadata(snapshot, retry, tmdb_id, enriched_at)
+            await repository.update_metadata(snapshot, retry, tmdb_id, enriched_at)
 
     def _enriched_at(self) -> datetime:
         enriched_at = self._clock()
@@ -318,15 +308,3 @@ class EnrichMoviesUseCase:
             "Movie %s title %r taken; retry %r", snapshot.movie_id, values.title, title
         )
         return replace(values, title=title)
-
-    @staticmethod
-    def _build_output(results: list[MovieResult]) -> OutputData:
-        """Keep the IDs that were enriched and the IDs left not enriched."""
-        return EnrichMoviesUseCase.OutputData(
-            enriched_ids=tuple(
-                result.movie_id for result in results if result.status == "enriched"
-            ),
-            not_enriched_ids=tuple(
-                result.movie_id for result in results if result.status == "not_enriched"
-            ),
-        )

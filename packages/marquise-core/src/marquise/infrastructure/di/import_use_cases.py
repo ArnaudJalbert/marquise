@@ -16,7 +16,7 @@ from marquise.application.sources import (
 )
 from marquise.application.use_cases.create_movies import CreateMoviesCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
-from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
+from marquise.application.use_cases.enrich_movies import EnrichMoviesCommand
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 from marquise.application.use_cases.merge_movies import MergeMoviesUseCase
@@ -162,7 +162,7 @@ def build_import_screenings_use_case(
         create_movies=build_create_movies_use_case(pool, schema),
         link_screenings=LinkScreeningsQuery(),
         create_screenings=build_create_screenings_use_case(pool, schema),
-        enrich_movies=EnrichMoviesUseCase(
+        enrich_movies=EnrichMoviesCommand(
             _build_movie_metadata_repository(pool, schema),
             metadata,
             lambda: datetime.now(UTC),
