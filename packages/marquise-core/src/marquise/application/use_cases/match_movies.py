@@ -16,14 +16,7 @@ from marquise.application.exceptions import (
     MetadataUnavailableError,
     MovieMetadataUnavailableError,
 )
-from marquise.application.metadata import (
-    MatchReason,
-    MetadataBatch,
-    MetadataMovie,
-    MetadataRepository,
-    PersonFact,
-    ProviderIdentity,
-)
+from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.domain.entities import Movie
 
 logger = logging.getLogger(__name__)
@@ -94,13 +87,13 @@ class MatchMoviesUseCase:
 
         source: MatchMoviesUseCase.MovieInput
         status: Literal["matched", "unmatched", "incomplete"]
-        identity: ProviderIdentity | None = None
+        identity: MetadataRepository.ProviderIdentity | None = None
         titles: tuple[str, ...] = ()
         release_year: int | None = None
         failure: MetadataFailure | None = None
 
         @property
-        def reason(self) -> MatchReason | None:
+        def reason(self) -> MetadataRepository.MatchReason | None:
             """Name why the movie has no identity, or None when it matched."""
             if self.status == "unmatched":
                 return "no_match"
@@ -118,7 +111,9 @@ class MatchMoviesUseCase:
         """Inject discovery without binding policy to a provider."""
         self._metadata = metadata
 
-    def _person_match(self, name: str, person: PersonFact) -> int | None:
+    def _person_match(
+        self, name: str, person: MetadataRepository.PersonFact
+    ) -> int | None:
         source = _normalize(name)
         if not source:
             return None
@@ -135,7 +130,7 @@ class MatchMoviesUseCase:
         return None
 
     def _director_spelling(
-        self, names: tuple[str, ...], people: tuple[PersonFact, ...]
+        self, names: tuple[str, ...], people: tuple[MetadataRepository.PersonFact, ...]
     ) -> int | None:
         edges = [
             [
@@ -147,9 +142,11 @@ class MatchMoviesUseCase:
         ]
 
         def assign(exact_only: bool) -> bool:
-            assigned: dict[ProviderIdentity, int] = {}
+            assigned: dict[MetadataRepository.ProviderIdentity, int] = {}
 
-            def visit(index: int, seen: set[ProviderIdentity]) -> bool:
+            def visit(
+                index: int, seen: set[MetadataRepository.ProviderIdentity]
+            ) -> bool:
                 for identity, match in edges[index]:
                     if identity in seen or (exact_only and match != 0):
                         continue
@@ -166,7 +163,7 @@ class MatchMoviesUseCase:
         return 1 if assign(exact_only=False) else None
 
     def _rank(
-        self, source: MovieInput, title: str, movie: MetadataMovie
+        self, source: MovieInput, title: str, movie: MetadataRepository.MetadataMovie
     ) -> tuple[int, int, int, float] | None:
         title_tier = self._title_tier(title, movie)
         title_match = title_tier < 2
@@ -202,7 +199,7 @@ class MatchMoviesUseCase:
         )
 
     @staticmethod
-    def _title_tier(title: str, movie: MetadataMovie) -> int:
+    def _title_tier(title: str, movie: MetadataRepository.MetadataMovie) -> int:
         """0 for the same title, 1 when one contains the other, 2 otherwise."""
         if not title:
             return 2
@@ -259,10 +256,12 @@ class MatchMoviesUseCase:
         )
         normalized_title = _normalize(title)
         source_year = input_data.release_year
-        candidates: dict[ProviderIdentity, MetadataMovie] = {}
-        candidate_order: dict[ProviderIdentity, int] = {}
-        director_candidates: set[ProviderIdentity] = set()
-        set_aside: set[ProviderIdentity] = set()
+        candidates: dict[
+            MetadataRepository.ProviderIdentity, MetadataRepository.MetadataMovie
+        ] = {}
+        candidate_order: dict[MetadataRepository.ProviderIdentity, int] = {}
+        director_candidates: set[MetadataRepository.ProviderIdentity] = set()
+        set_aside: set[MetadataRepository.ProviderIdentity] = set()
         details_complete = True
         failures: list[MetadataFailure] = []
         title_complete = True
@@ -273,7 +272,9 @@ class MatchMoviesUseCase:
         director_year_cut = False
 
         async def hydrate(
-            batch: MetadataBatch[MetadataMovie], *, director: bool
+            batch: MetadataRepository.MetadataBatch[MetadataRepository.MetadataMovie],
+            *,
+            director: bool,
         ) -> None:
             nonlocal title_complete, director_complete, details_complete
             nonlocal title_remaining, director_remaining
@@ -285,7 +286,7 @@ class MatchMoviesUseCase:
             if batch.failure is not None:
                 failures.append(batch.failure)
             seen = set(candidates) | set_aside
-            pending: list[tuple[int, MetadataMovie]] = []
+            pending: list[tuple[int, MetadataRepository.MetadataMovie]] = []
             for index, item in enumerate(batch.items):
                 candidate_order.setdefault(item.identity, len(candidate_order))
                 if item.identity not in seen:
@@ -411,7 +412,7 @@ class MatchMoviesUseCase:
             await hydrate(await self._metadata.search_movies(title), director=False)
             if (selected := decide()).status == "matched":
                 return selected
-        seen_people: set[ProviderIdentity] = set()
+        seen_people: set[MetadataRepository.ProviderIdentity] = set()
         for name in input_data.directors:
             people = await self._metadata.search_people(name)
             if people.failure is not None:

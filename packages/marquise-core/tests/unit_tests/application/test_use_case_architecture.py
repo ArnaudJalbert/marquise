@@ -20,28 +20,8 @@ APPLICATION_DIR = (
 USE_CASE_PACKAGES = ("use_cases", "queries")
 
 ALLOWLIST = {
-    "use_cases/enrich_movies.py: imports EnrichMovieInputData from shared use case "
-    "module marquise.application.movie_workflows",
-    "use_cases/enrich_movies.py: imports EnrichMovieOutputData from shared use "
-    "case module marquise.application.movie_workflows",
     "use_cases/merge_movies.py: MergeMoviesUseCase has no nested InputData",
     "use_cases/merge_movies.py: MergeMoviesUseCase has no nested OutputData",
-    "use_cases/merge_movies.py: imports MergeMoviesInputData from shared use "
-    "case module marquise.application.movie_workflows",
-    "use_cases/merge_movies.py: imports MergeMoviesOutputData from shared use "
-    "case module marquise.application.movie_workflows",
-    "use_cases/refresh_movies.py: RefreshMoviesUseCase has no nested InputData",
-    "use_cases/refresh_movies.py: RefreshMoviesUseCase has no nested OutputData",
-    "use_cases/refresh_movies.py: imports EnrichMovieInputData from shared use case "
-    "module marquise.application.movie_workflows",
-    "use_cases/refresh_movies.py: imports EnrichMovieOutputData from shared use "
-    "case module marquise.application.movie_workflows",
-    "use_cases/refresh_movies.py: imports RefreshMoviesInputData from shared use "
-    "case module marquise.application.movie_workflows",
-    "use_cases/refresh_movies.py: imports RefreshMoviesOutputData from shared use "
-    "case module marquise.application.movie_workflows",
-    "use_cases/refresh_movies.py: imports _enrich from use case module "
-    "marquise.application.use_cases.enrich_movies",
 }
 
 
@@ -212,13 +192,6 @@ def find_violations(root: Path) -> set[str]:
                     violations.add(
                         f"{rel}: imports {alias.name} from use case module {module}"
                     )
-                elif module.endswith(".movie_workflows") and alias.name.endswith(
-                    ("InputData", "OutputData")
-                ):
-                    violations.add(
-                        f"{rel}: imports {alias.name} from shared use case module "
-                        f"{module}"
-                    )
         for cls in _use_case_classes(tree):
             nested = {item.name for item in cls.body if isinstance(item, ast.ClassDef)}
             execute = next(
@@ -337,12 +310,6 @@ def test_guard_flags_shared_and_cross_use_case_types(tmp_path: Path) -> None:
             """),
         encoding="utf-8",
     )
-    (use_cases / "third.py").write_text(
-        textwrap.dedent("""\
-            from marquise.application.movie_workflows import SharedInputData
-            """),
-        encoding="utf-8",
-    )
     (use_cases / "fourth.py").write_text(
         textwrap.dedent("""\
             from marquise.application.use_cases import FirstUseCase, SharedData
@@ -372,8 +339,6 @@ def test_guard_flags_shared_and_cross_use_case_types(tmp_path: Path) -> None:
         "use_cases/_second.py: SecondUseCase execute does not use its nested InputData",
         "use_cases/_second.py: SecondUseCase execute does not use its nested "
         "OutputData",
-        "use_cases/third.py: imports SharedInputData from shared use case module "
-        "marquise.application.movie_workflows",
     }
 
 

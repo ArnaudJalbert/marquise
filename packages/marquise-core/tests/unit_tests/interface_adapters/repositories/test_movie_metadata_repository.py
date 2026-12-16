@@ -5,12 +5,9 @@ from unittest.mock import create_autospec
 
 import pytest
 
-from marquise.application.movie_workflows import (
-    MergeMoviesInputData,
-    MergeMoviesOutputData,
-    MovieMetadataSnapshot,
-    MovieMetadataValues,
-    MovieWorkflowConflictError,
+from marquise.application.exceptions import MovieWorkflowConflictError
+from marquise.application.repositories.movie_metadata_repository import (
+    MovieMetadataRepository,
 )
 from marquise.interface_adapters.gateways.movie_metadata import (
     MovieMergeGateway,
@@ -47,12 +44,12 @@ async def test_snapshot_reads_include_legacy_pending_identities() -> None:
     gateway.find_by_tmdb_id.return_value = row
     gateway.list_tmdb_movies.return_value = [row]
     repository = PostgresMovieMetadataRepository(gateway, merge)
-    expected = MovieMetadataSnapshot(
+    expected = MovieMetadataRepository.Snapshot(
         movie_id="movie",
         revision="revision",
         tmdb_id="42",
         screening_ids=("screening",),
-        values=MovieMetadataValues(
+        values=MovieMetadataRepository.Values(
             title="Source",
             directors=("A", "B"),
             cast=("C", "D"),
@@ -101,10 +98,14 @@ async def test_patch_mapping_keeps_none_and_passes_stable_id_revision() -> None:
         gateway,
         create_autospec(MovieMergeGateway, instance=True),
     )
-    expected = MovieMetadataSnapshot("movie", "old", MovieMetadataValues())
+    expected = MovieMetadataRepository.Snapshot(
+        "movie", "old", MovieMetadataRepository.Values()
+    )
     result = await repository.update_metadata(
         expected,
-        MovieMetadataValues(title="Canonical", directors=("A", "B"), cast=()),
+        MovieMetadataRepository.Values(
+            title="Canonical", directors=("A", "B"), cast=()
+        ),
         "42",
         stamp,
     )
@@ -141,8 +142,10 @@ async def test_conflict_translation_preserves_application_error_contract() -> No
     )
     with pytest.raises(MovieWorkflowConflictError, match="stale"):
         await repository.update_metadata(
-            MovieMetadataSnapshot("movie", "old", MovieMetadataValues()),
-            MovieMetadataValues(),
+            MovieMetadataRepository.Snapshot(
+                "movie", "old", MovieMetadataRepository.Values()
+            ),
+            MovieMetadataRepository.Values(),
             "42",
             datetime.now(UTC),
         )
@@ -153,8 +156,8 @@ async def test_merge_is_delegated_to_independent_transaction() -> None:
     """The adapter satisfies merge without implementing #356's transaction."""
     gateway = create_autospec(MovieMetadataGateway, instance=True)
     merge = create_autospec(MovieMergeGateway, instance=True)
-    request = MergeMoviesInputData("survivor", ("duplicate",))
-    result = MergeMoviesOutputData("blocked", (), blockers=("missing",))
+    request = MovieMetadataRepository.MergeRequest("survivor", ("duplicate",))
+    result = MovieMetadataRepository.MergeResult("blocked", (), blockers=("missing",))
     merge.merge.return_value = result
     repository = PostgresMovieMetadataRepository(gateway, merge)
     assert await repository.merge(request) is result
@@ -184,4 +187,4 @@ async def test_legacy_empty_collection_strings_remain_missing() -> None:
     )
     result = await repository.get("movie")
     assert result is not None
-    assert result.values == MovieMetadataValues(title="Legacy")
+    assert result.values == MovieMetadataRepository.Values(title="Legacy")

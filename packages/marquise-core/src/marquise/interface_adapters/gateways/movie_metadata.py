@@ -3,9 +3,8 @@
 from datetime import datetime
 from typing import Protocol
 
-from marquise.application.movie_workflows import (
-    MergeMoviesInputData,
-    MergeMoviesOutputData,
+from marquise.application.repositories.movie_metadata_repository import (
+    MovieMetadataRepository,
 )
 from marquise.interface_adapters.gateways.base import GatewayError
 
@@ -44,6 +43,8 @@ class MovieMetadataGateway(Protocol):
 class MovieMergeGateway(Protocol):
     """Injected merge implementation owned by #356, not metadata persistence."""
 
-    async def merge(self, request: MergeMoviesInputData) -> MergeMoviesOutputData:
+    async def merge(
+        self, request: MovieMetadataRepository.MergeRequest
+    ) -> MovieMetadataRepository.MergeResult:
         """Preview or apply the independently implemented guarded transaction."""
         ...

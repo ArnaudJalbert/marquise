@@ -10,20 +10,13 @@ from __future__ import annotations
 import marquise
 
 EXPECTED_PUBLIC_SURFACE: set[str] = {
-    "ProviderIdentity",
+    "MetadataRepository",
+    "MovieMetadataRepository",
     "MetadataFailure",
     "MetadataUnavailableError",
     "MetadataRateLimitedError",
     "MetadataNotFoundError",
     "MetadataInvalidDataError",
-    "MovieMetadataValues",
-    "MovieMetadataSnapshot",
-    "EnrichMovieInputData",
-    "EnrichMovieOutputData",
-    "RefreshMoviesInputData",
-    "RefreshMoviesOutputData",
-    "MergeMoviesInputData",
-    "MergeMoviesOutputData",
     "MovieWorkflowConflictError",
     "RefreshMoviesUseCase",
     "MergeMoviesUseCase",

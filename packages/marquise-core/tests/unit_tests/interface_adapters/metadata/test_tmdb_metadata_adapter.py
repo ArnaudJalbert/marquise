@@ -15,7 +15,7 @@ from marquise.application.exceptions import (
     MetadataMalformedJsonError,
     MetadataUnavailableError,
 )
-from marquise.application.metadata import ProviderIdentity
+from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.infrastructure.metadata.tmdb import TmdbMetadataHttpSource
 from marquise.interface_adapters.gateways.tmdb_metadata_source import (
     TmdbMetadataSource,
@@ -25,8 +25,8 @@ from marquise.interface_adapters.metadata.tmdb import (
 )
 
 FIXTURES = Path(__file__).parents[3] / "fixtures" / "tmdb_metadata"
-MOVIE = ProviderIdentity("tmdb", "1765072")
-PERSON = ProviderIdentity("tmdb", "2001262")
+MOVIE = MetadataRepository.ProviderIdentity("tmdb", "1765072")
+PERSON = MetadataRepository.ProviderIdentity("tmdb", "2001262")
 
 
 def payloads() -> dict:
@@ -203,7 +203,7 @@ async def test_people_and_directed_credits_do_not_choose_a_person_or_movie() -> 
     people = await repository.search_people("Akash A Kaushik")
     assert people.complete and [p.identity for p in people.items] == [
         PERSON,
-        ProviderIdentity("tmdb", "17"),
+        MetadataRepository.ProviderIdentity("tmdb", "17"),
     ]
     assert people.items[0].aliases == ("Akash A Kaushik",)
     films = await repository.directed_movies(PERSON)
@@ -333,7 +333,9 @@ async def test_adapter_uses_autospecced_gateway_and_rejects_foreign_identity() -
     """Foreign identities cannot trigger TMDB I/O or leak into TMDB facts."""
     source = create_autospec(TmdbMetadataSource, instance=True)
     repository = TmdbMetadataAdapter(source)
-    result = await repository.movie_details(ProviderIdentity("other", "1765072"))
+    result = await repository.movie_details(
+        MetadataRepository.ProviderIdentity("other", "1765072")
+    )
     assert not result.complete and isinstance(result.failure, MetadataInvalidDataError)
     source.get.assert_not_awaited()
 
