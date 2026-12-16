@@ -10,7 +10,7 @@ import pytest
 
 from conftest import Command, make_cinema_data, mock_use_case
 from marquise import (
-    AssignSourceUseCase,
+    AssignSourceCommand,
     CinemaNotFoundError,
     CinemaSourceAssignmentAlreadyExistsError,
     CinemaSourceAssignmentNotFoundError,
@@ -114,19 +114,19 @@ async def test_source_list_executes_list_query(
 
 
 @pytest.mark.asyncio
-async def test_source_assign_executes_assign_use_case(
+async def test_source_assign_executes_assign_command(
     mock_factory: MagicMock,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Verify source assignment sends selected values and cleans up factory."""
-    assign_source_use_case = create_autospec(AssignSourceUseCase, instance=True)
-    assign_source_use_case.execute = AsyncMock(
-        return_value=AssignSourceUseCase.OutputData(
+    assign_source_command = create_autospec(AssignSourceCommand, instance=True)
+    assign_source_command.execute = AsyncMock(
+        return_value=AssignSourceCommand.OutputData(
             cinema_id="cin-001",
             source_name="cinemacinema",
         )
     )
-    mock_factory.sources.assign_source_use_case = assign_source_use_case
+    mock_factory.sources.assign_source_command = assign_source_command
 
     with (
         patch(
@@ -141,10 +141,10 @@ async def test_source_assign_executes_assign_use_case(
         await run_assign(mock_factory)
 
     assert "Source assigned:" in capsys.readouterr().out
-    assign_source_use_case.InputData.assert_called_once_with(
+    assign_source_command.InputData.assert_called_once_with(
         cinema_id="cin-001", source_name="cinemacinema"
     )
-    assign_source_use_case.execute.assert_awaited_once()
+    assign_source_command.execute.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -337,8 +337,8 @@ async def test_source_unregister_partial_failure(
 ASSIGN = (
     ("source", "assign"),
     assign_command,
-    "sources.assign_source_use_case",
-    AssignSourceUseCase,
+    "sources.assign_source_command",
+    AssignSourceCommand,
     {"select_cinema": make_cinema_data(), "select_source": "cineplex"},
 )
 UNASSIGN = (

@@ -29,10 +29,10 @@ async def run_assign(factory: MarquiseFactory) -> None:
     if source_name is None:
         return
 
-    assign_source_use_case = factory.sources.assign_source_use_case
+    assign_source_command = factory.sources.assign_source_command
     response = await run_spinner(
-        assign_source_use_case.execute(
-            assign_source_use_case.InputData(
+        assign_source_command.execute(
+            assign_source_command.InputData(
                 cinema_id=selected.id,
                 source_name=source_name,
             )

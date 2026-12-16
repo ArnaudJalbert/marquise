@@ -56,7 +56,7 @@ from marquise.application.repositories.metadata_repository import MetadataReposi
 from marquise.application.repositories.movie_metadata_repository import (
     MovieMetadataRepository,
 )
-from marquise.application.use_cases.assign_source import AssignSourceUseCase
+from marquise.application.use_cases.assign_source import AssignSourceCommand
 from marquise.application.use_cases.create_cinema import CreateCinemaCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
 from marquise.application.use_cases.create_source import CreateSourceCommand
@@ -90,7 +90,7 @@ __all__ = [
     "BrowseScreeningMoviesQuery",
     "CountScreeningDaysQuery",
     "ApplicationError",
-    "AssignSourceUseCase",
+    "AssignSourceCommand",
     "CinemaAlreadyExistsError",
     "CinemaIdAlreadyExistsError",
     "CinemaNotFoundError",

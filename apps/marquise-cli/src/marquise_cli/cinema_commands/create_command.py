@@ -65,9 +65,9 @@ async def _assign_source(factory: MarquiseFactory, cinema_id: str) -> None:
         return
 
     try:
-        assign_source_use_case = factory.sources.assign_source_use_case
-        assignment = await assign_source_use_case.execute(
-            assign_source_use_case.InputData(
+        assign_source_command = factory.sources.assign_source_command
+        assignment = await assign_source_command.execute(
+            assign_source_command.InputData(
                 cinema_id=cinema_id,
                 source_name=source_name,
             )
