@@ -45,7 +45,7 @@ from marquise.application.use_cases.delete_source import DeleteSourceCommand
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.application.use_cases.merge_movies import MergeMoviesUseCase
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
-from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
+from marquise.application.use_cases.unassign_source import UnassignSourceCommand
 from marquise.application.use_cases.update_cinema import UpdateCinemaCommand
 from marquise.infrastructure.di.factory import MarquiseFactory
 from marquise.infrastructure.postgres.config.settings import Settings
@@ -94,7 +94,7 @@ def database() -> MagicMock:
         ("sources.list_sources_query", ListSourcesQuery),
         ("sources.delete_source_command", DeleteSourceCommand),
         ("sources.assign_source_command", AssignSourceCommand),
-        ("sources.unassign_source_use_case", UnassignSourceUseCase),
+        ("sources.unassign_source_command", UnassignSourceCommand),
         ("sources.get_cinema_source_query", GetCinemaSourceQuery),
         (
             "sources.list_cinema_source_assignments_query",

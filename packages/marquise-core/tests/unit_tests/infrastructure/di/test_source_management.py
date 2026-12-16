@@ -8,12 +8,12 @@ from marquise.application.repositories import CinemaRepository
 from marquise.application.use_cases.assign_source import AssignSourceCommand
 from marquise.application.use_cases.create_source import CreateSourceCommand
 from marquise.application.use_cases.delete_source import DeleteSourceCommand
-from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
+from marquise.application.use_cases.unassign_source import UnassignSourceCommand
 from marquise.infrastructure.di.source_management import (
     build_assign_source_command,
     build_create_source_command,
     build_delete_source_command,
-    build_unassign_source_use_case,
+    build_unassign_source_command,
 )
 
 
@@ -39,14 +39,14 @@ def test_assignment_builders_wire_explicit_collaborators() -> None:
     cinema_repository = create_autospec(CinemaRepository, instance=True)
 
     assign = build_assign_source_command(pool, "test_schema", cinema_repository)
-    unassign = build_unassign_source_use_case(pool, "test_schema")
+    unassign = build_unassign_source_command(pool, "test_schema")
 
     assert isinstance(assign, AssignSourceCommand)
-    assert isinstance(unassign, UnassignSourceUseCase)
+    assert isinstance(unassign, UnassignSourceCommand)
     assert assign._cinema_repository is cinema_repository
     assert assign._source_definition_repository._gateway._pool is pool
     assert assign._assignment_repository._gateway._pool is pool
     assert assign._assignment_repository._gateway._schema == "test_schema"
-    assert unassign.assignment_repository._gateway._pool is pool
-    assert unassign.assignment_repository._gateway._schema == "test_schema"
+    assert unassign._assignment_repository._gateway._pool is pool
+    assert unassign._assignment_repository._gateway._schema == "test_schema"
     pool.acquire.assert_not_called()

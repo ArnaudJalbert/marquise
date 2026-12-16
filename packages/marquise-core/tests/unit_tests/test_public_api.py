@@ -63,7 +63,7 @@ EXPECTED_PUBLIC_SURFACE: set[str] = {
     "SourceNotFoundError",
     "TooManyMovieIdsError",
     "TooManyScreeningDaysError",
-    "UnassignSourceUseCase",
+    "UnassignSourceCommand",
     "UpdateCinemaCommand",
 }
 

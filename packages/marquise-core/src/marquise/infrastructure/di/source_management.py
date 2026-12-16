@@ -8,7 +8,7 @@ from marquise.application.repositories import CinemaRepository
 from marquise.application.use_cases.assign_source import AssignSourceCommand
 from marquise.application.use_cases.create_source import CreateSourceCommand
 from marquise.application.use_cases.delete_source import DeleteSourceCommand
-from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
+from marquise.application.use_cases.unassign_source import UnassignSourceCommand
 from marquise.infrastructure.postgres.gateways.cinema_source_assignment import (
     PostgresCinemaSourceAssignmentGateway,
 )
@@ -62,10 +62,10 @@ def build_assign_source_command(
     )
 
 
-def build_unassign_source_use_case(
+def build_unassign_source_command(
     pool: asyncpg.Pool, schema: str
-) -> UnassignSourceUseCase:
-    """Build cinema-source unassignment use case."""
-    return UnassignSourceUseCase(
+) -> UnassignSourceCommand:
+    """Build cinema-source unassignment command."""
+    return UnassignSourceCommand(
         assignment_repository=_build_assignment_repository(pool, schema)
     )
