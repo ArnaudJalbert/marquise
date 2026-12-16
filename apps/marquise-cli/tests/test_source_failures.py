@@ -10,7 +10,7 @@ import pytest
 
 from conftest import FactorySession, mock_use_case, patch_factory_session
 from marquise import (
-    CreateSourceUseCase,
+    CreateSourceCommand,
     DeleteSourceUseCase,
     ListRegistrySourcesQuery,
     ListSourcesQuery,
@@ -35,7 +35,7 @@ def source_factory(mock_factory: MagicMock) -> MagicMock:
     listing.execute.return_value = ListSourcesQuery.OutputData(sources=[])
     mock_factory.sources.list_registry_sources_query = registry
     mock_factory.sources.list_sources_query = listing
-    mock_factory.sources.create_source_use_case = mock_use_case(CreateSourceUseCase)
+    mock_factory.sources.create_source_command = mock_use_case(CreateSourceCommand)
     mock_factory.sources.delete_source_use_case = mock_use_case(DeleteSourceUseCase)
     return mock_factory
 
@@ -70,11 +70,11 @@ def test_register_existing_source_stops_remaining_registrations(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A duplicate second source exits non-zero before registering the third."""
-    creation = source_factory.sources.create_source_use_case
+    creation = source_factory.sources.create_source_command
     creation.execute.side_effect = [
-        CreateSourceUseCase.OutputData(name="first", display_name="First"),
+        CreateSourceCommand.OutputData(source_name="first"),
         SourceAlreadyExistsError("second already exists"),
-        CreateSourceUseCase.OutputData(name="third", display_name="Third"),
+        CreateSourceCommand.OutputData(source_name="third"),
     ]
     _assert_stopped_after_second(source_session, "register", "name")
     output = capsys.readouterr()
@@ -95,7 +95,7 @@ def test_register_empty_display_name_fails_cleanly(
         main(["source", "register"])
     assert error.value.code == 1
     assert "Failed: display_name must not be empty" in capsys.readouterr().err
-    source_factory.sources.create_source_use_case.execute.assert_not_awaited()
+    source_factory.sources.create_source_command.execute.assert_not_awaited()
     assert source_session.closed
 
 
@@ -147,7 +147,7 @@ _REGISTERED_SOURCES = [
 ]
 
 _OPERATION_BY_COMMAND = {
-    "register": "create_source_use_case",
+    "register": "create_source_command",
     "unregister": "delete_source_use_case",
 }
 

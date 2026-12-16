@@ -13,7 +13,7 @@ import pytest
 
 from marquise import (
     CinemaUseCases,
-    CreateSourceUseCase,
+    CreateSourceCommand,
     DeleteCinemaCommand,
     DeleteSourceUseCase,
     GetCinemaSourceQuery,
@@ -27,7 +27,7 @@ from marquise import (
 from marquise_cli import helpers
 
 UseCaseType = type[
-    CreateSourceUseCase
+    CreateSourceCommand
     | DeleteCinemaCommand
     | DeleteSourceUseCase
     | ListCinemasQuery
