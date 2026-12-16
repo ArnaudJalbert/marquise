@@ -14,19 +14,11 @@ from marquise.application.exceptions import (
     MetadataUnavailableError,
     MovieMetadataUnavailableError,
 )
-from marquise.application.metadata import (
-    MetadataBatch,
-    MetadataMovie,
-    MetadataRepository,
-    ProviderIdentity,
-    TitleFact,
-)
-from marquise.application.movie_workflows import (
-    MovieMetadataRepository,
-    MovieMetadataSnapshot,
-    MovieMetadataValues,
-)
 from marquise.application.repositories import MovieRepository
+from marquise.application.repositories.metadata_repository import MetadataRepository
+from marquise.application.repositories.movie_metadata_repository import (
+    MovieMetadataRepository,
+)
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
 from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 from marquise.domain.entities import Movie
@@ -121,31 +113,28 @@ async def test_real_matcher_and_enricher_capture_selected_source_movie() -> None
     """Real matching and enrichment cooperate through injected repositories."""
     from datetime import UTC, datetime
 
-    from marquise.application.metadata import (
-        LocalizedMovieMetadata,
-        MetadataBatch,
-        MetadataMovie,
-        MetadataRepository,
-        TitleFact,
-    )
+    from marquise.application.repositories.metadata_repository import MetadataRepository
     from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
     from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 
-    identity = ProviderIdentity("tmdb", "123")
-    candidate = MetadataMovie(
+    identity = MetadataRepository.ProviderIdentity("tmdb", "123")
+    candidate = MetadataRepository.MetadataMovie(
         identity,
-        (TitleFact("Julián", "canonical"),),
+        (MetadataRepository.TitleFact("Julián", "canonical"),),
         release_year=2025,
         duration_minutes=85,
-        localized=(LocalizedMovieMetadata("fr-CA", title="Julián"),),
+        localized=(MetadataRepository.LocalizedMovieMetadata("fr-CA", title="Julián"),),
     )
     provider = create_autospec(MetadataRepository, instance=True)
-    provider.search_movies.return_value = MetadataBatch((candidate,))
-    provider.movie_details.return_value = MetadataBatch((candidate,))
+    provider.search_movies.return_value = MetadataRepository.MetadataBatch((candidate,))
+    provider.movie_details.return_value = MetadataRepository.MetadataBatch((candidate,))
     movies = _movies()
     metadata_movies = create_autospec(MovieMetadataRepository, instance=True)
-    metadata_movies.get.side_effect = lambda movie_id: MovieMetadataSnapshot(
-        movie_id, "1", MovieMetadataValues(title="CINEMANIA: Julián"), tmdb_id="123"
+    metadata_movies.get.side_effect = lambda movie_id: MovieMetadataRepository.Snapshot(
+        movie_id,
+        "1",
+        MovieMetadataRepository.Values(title="CINEMANIA: Julián"),
+        tmdb_id="123",
     )
     matcher = MatchMoviesUseCase(provider)
     enricher = EnrichMoviesUseCase(
@@ -169,33 +158,37 @@ async def test_real_matcher_and_enricher_capture_selected_source_movie() -> None
     assert metadata_movies.update_metadata.await_args.args[2] == "123"
 
 
-def _tmdb_movie(tmdb_id: str, title: str) -> MetadataMovie:
+def _tmdb_movie(tmdb_id: str, title: str) -> MetadataRepository.MetadataMovie:
     """Build one complete TMDB candidate."""
-    return MetadataMovie(
-        ProviderIdentity("tmdb", tmdb_id),
-        (TitleFact(title, "canonical"),),
+    return MetadataRepository.MetadataMovie(
+        MetadataRepository.ProviderIdentity("tmdb", tmdb_id),
+        (MetadataRepository.TitleFact(title, "canonical"),),
         release_year=2026,
         duration_minutes=100,
     )
 
 
 def _fake_tmdb(
-    results: dict[str, tuple[MetadataMovie, ...]],
+    results: dict[str, tuple[MetadataRepository.MetadataMovie, ...]],
     bad: dict[str, MetadataFailure],
 ) -> MetadataRepository:
     """A TMDB source with canned searches and failing details for some IDs."""
     known = {item.identity: item for items in results.values() for item in items}
     provider = create_autospec(MetadataRepository, instance=True)
-    provider.search_movies.side_effect = lambda title, year=None: MetadataBatch(
-        results.get(title, ())
+    provider.search_movies.side_effect = lambda title, year=None: (
+        MetadataRepository.MetadataBatch(results.get(title, ()))
     )
-    provider.search_people.return_value = MetadataBatch()
-    provider.directed_movies.return_value = MetadataBatch()
+    provider.search_people.return_value = MetadataRepository.MetadataBatch()
+    provider.directed_movies.return_value = MetadataRepository.MetadataBatch()
 
-    def details(identity: ProviderIdentity) -> MetadataBatch[MetadataMovie]:
+    def details(
+        identity: MetadataRepository.ProviderIdentity,
+    ) -> MetadataRepository.MetadataBatch[MetadataRepository.MetadataMovie]:
         if identity.id in bad:
-            return MetadataBatch(complete=False, failure=bad[identity.id])
-        return MetadataBatch((known[identity],))
+            return MetadataRepository.MetadataBatch(
+                complete=False, failure=bad[identity.id]
+            )
+        return MetadataRepository.MetadataBatch((known[identity],))
 
     provider.movie_details.side_effect = details
     return provider
@@ -305,7 +298,7 @@ async def test_truncated_search_reports_the_movie_as_uncertain() -> None:
     """A search that cannot be read in full skips the movie as uncertain."""
     provider = _fake_tmdb({}, {})
     provider.search_movies.side_effect = None
-    provider.search_movies.return_value = MetadataBatch((), False)
+    provider.search_movies.return_value = MetadataRepository.MetadataBatch((), False)
     result = await _import_with_tmdb(_movies(), provider, "Partial")
     assert result.skipped_movies == (
         ImportScreeningsCommand.UnresolvedMovieData("Partial", "uncertain"),
