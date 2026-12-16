@@ -10,13 +10,13 @@ from marquise.application.queries.fetch_screenings_from_source import (
 )
 from marquise.application.queries.find_stored_movies import FindStoredMoviesQuery
 from marquise.application.queries.link_screenings import LinkScreeningsQuery
+from marquise.application.queries.match_movies import MatchMoviesQuery
 from marquise.application.repositories import MovieRepository
 from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.application.use_cases.create_movies import CreateMoviesCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
 from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
-from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 from marquise.domain.entities import Movie
 
 DAY = datetime(2026, 10, 31, 19, tzinfo=UTC)
@@ -51,11 +51,11 @@ def build_matcher(*outcomes: Outcome) -> AsyncMock:
     remaining = list(outcomes)
 
     def answer(
-        request: MatchMoviesUseCase.InputData,
-    ) -> MatchMoviesUseCase.OutputData:
-        return MatchMoviesUseCase.OutputData(
+        request: MatchMoviesQuery.InputData,
+    ) -> MatchMoviesQuery.OutputData:
+        return MatchMoviesQuery.OutputData(
             tuple(
-                MatchMoviesUseCase.MovieMatch(
+                MatchMoviesQuery.MovieMatch(
                     movie,
                     outcome.status,
                     outcome.identity,
@@ -67,7 +67,7 @@ def build_matcher(*outcomes: Outcome) -> AsyncMock:
             )
         )
 
-    matcher = autospec_use_case(MatchMoviesUseCase)
+    matcher = autospec_use_case(MatchMoviesQuery)
     matcher.execute.side_effect = answer
     return matcher
 
@@ -83,7 +83,7 @@ def import_command(
     fetch_screenings: FetchScreeningsFromSourceQuery,
     movies: MovieRepository,
     create_screenings: CreateScreeningsCommand,
-    matcher: MatchMoviesUseCase | None = None,
+    matcher: MatchMoviesQuery | None = None,
     enricher: EnrichMoviesUseCase | None = None,
 ) -> ImportScreeningsCommand:
     """Build the real coordinator, mocking whatever a test doesn't exercise."""
@@ -181,7 +181,7 @@ class MovieImport:
     def __init__(
         self,
         movies: MovieRepository,
-        matcher: MatchMoviesUseCase | None = None,
+        matcher: MatchMoviesQuery | None = None,
         enricher: EnrichMoviesUseCase | None = None,
     ) -> None:
         self._movies = movies
@@ -238,7 +238,7 @@ class MovieImport:
 
 def build_movie_import(
     movies: MovieRepository,
-    matcher: MatchMoviesUseCase | None = None,
+    matcher: MatchMoviesQuery | None = None,
     enricher: EnrichMoviesUseCase | None = None,
 ) -> MovieImport:
     """Build the pipeline harness."""

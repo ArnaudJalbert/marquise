@@ -11,6 +11,7 @@ from marquise.application.queries.fetch_screenings_from_source import (
 )
 from marquise.application.queries.find_stored_movies import FindStoredMoviesQuery
 from marquise.application.queries.link_screenings import LinkScreeningsQuery
+from marquise.application.queries.match_movies import MatchMoviesQuery
 from marquise.application.sources import (
     SourceRegistry,
 )
@@ -18,7 +19,6 @@ from marquise.application.use_cases.create_movies import CreateMoviesCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
 from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
-from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 from marquise.application.use_cases.merge_movies import MergeMoviesUseCase
 from marquise.application.use_cases.refresh_movies import RefreshMoviesUseCase
 from marquise.infrastructure.metadata.tmdb import TmdbMetadataHttpSource
@@ -110,9 +110,9 @@ def _build_tmdb_metadata(tmdb_api_key: str) -> TmdbMetadataAdapter:
     return TmdbMetadataAdapter(TmdbMetadataHttpSource(tmdb_api_key))
 
 
-def _build_movie_matcher(metadata: TmdbMetadataAdapter) -> MatchMoviesUseCase:
+def _build_match_movies_query(metadata: TmdbMetadataAdapter) -> MatchMoviesQuery:
     """Build provider matching."""
-    return MatchMoviesUseCase(metadata)
+    return MatchMoviesQuery(metadata)
 
 
 def build_refresh_movies_use_case(
@@ -132,7 +132,7 @@ def build_merge_movies_use_case(
     """Compose guarded merge preview and apply."""
     return MergeMoviesUseCase(
         _build_movie_metadata_repository(pool, schema),
-        _build_movie_matcher(_build_tmdb_metadata(tmdb_api_key)),
+        _build_match_movies_query(_build_tmdb_metadata(tmdb_api_key)),
     )
 
 
@@ -157,7 +157,7 @@ def build_import_screenings_use_case(
     metadata = _build_tmdb_metadata(tmdb_api_key)
     return ImportScreeningsCommand(
         fetch_screenings=fetch_screenings_use_case,
-        match_movies=_build_movie_matcher(metadata),
+        match_movies=_build_match_movies_query(metadata),
         find_stored_movies=build_find_stored_movies_query(pool, schema),
         create_movies=build_create_movies_use_case(pool, schema),
         link_screenings=LinkScreeningsQuery(),

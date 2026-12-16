@@ -46,7 +46,7 @@ A reader port nests its DTOs, so each DTO is named through its reader: `CinemaRe
 
 ## Third-party packages
 
-`domain/` and `application/` import the standard library, `marquise` and `rapidfuzz`, nothing else. Only `application/use_cases/match_movies.py` uses it: it calls `rapidfuzz.distance.DamerauLevenshtein` directly, with no wrapper port, and `domain/` imports no third-party package today. **Enforced:** `packages/marquise-core/tests/unit_tests/test_import_boundary.py`, whose allowlist holds `rapidfuzz` only.
+`domain/` and `application/` import the standard library, `marquise` and `rapidfuzz`, nothing else. Only `application/queries/match_movies.py` uses it: it calls `rapidfuzz.distance.DamerauLevenshtein` directly, with no wrapper port, and `domain/` imports no third-party package today. **Enforced:** `packages/marquise-core/tests/unit_tests/test_import_boundary.py`, whose allowlist holds `rapidfuzz` only.
 
 ## Public facade
 
