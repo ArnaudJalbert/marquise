@@ -84,9 +84,7 @@ def build_find_stored_movies_query(
     )
 
 
-def build_create_movies_use_case(
-    pool: asyncpg.Pool, schema: str
-) -> CreateMoviesCommand:
+def build_create_movies_command(pool: asyncpg.Pool, schema: str) -> CreateMoviesCommand:
     """Build movie creation."""
     return CreateMoviesCommand(
         movie_repository=PostgresMovieRepository(
@@ -159,7 +157,7 @@ def build_import_screenings_use_case(
         fetch_screenings=fetch_screenings_use_case,
         match_movies=_build_movie_matcher(metadata),
         find_stored_movies=build_find_stored_movies_query(pool, schema),
-        create_movies=build_create_movies_use_case(pool, schema),
+        create_movies=build_create_movies_command(pool, schema),
         link_screenings=LinkScreeningsQuery(),
         create_screenings=build_create_screenings_use_case(pool, schema),
         enrich_movies=EnrichMoviesUseCase(

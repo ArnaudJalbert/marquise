@@ -77,64 +77,79 @@ class CreateMoviesCommand:
     class OutputData:
         movie_ids: tuple[str, ...]
 
+    @dataclass(frozen=True, slots=True)
+    class KeyedMovie:
+        key: str
+        movie: Movie
+
     def __init__(self, movie_repository: MovieRepository) -> None:
         self._movie_repository = movie_repository
 
     async def execute(self, input_data: InputData) -> OutputData:
         """Create one movie per key.
 
+        Every source movie becomes an entity first, so invalid details raise
+        before anything is saved, even for a movie its key would drop.
+
         Args:
             input_data: The missing movies, keyed by the film they belong to.
 
         Returns:
             The ID of each movie created or reused, one per key.
+
+        Raises:
+            ValueError: If a source movie's details make an invalid movie.
         """
-        distinct_movies = self._pick_one_per_key(input_data.movies)
-        saved_movies = await self._save_all(distinct_movies)
-        logger.info("Created %d movies", len(saved_movies))
+        keyed_movies = tuple(
+            self.KeyedMovie(
+                key=movie.key,
+                movie=Movie(
+                    id=MovieId(value=uuid4().hex),
+                    title=movie.saved_title,
+                    description=movie.description,
+                    directors=movie.directors,
+                    cast=movie.cast,
+                    duration_minutes=movie.duration_minutes,
+                    release_year=movie.release_year,
+                    poster_url=movie.poster_url,
+                    trailer_url=movie.trailer_url,
+                    genres=movie.genres,
+                    original_title=movie.original_title,
+                    rating=movie.rating,
+                    origin_countries=movie.origin_countries,
+                    tmdb_id=movie.tmdb_id,
+                ),
+            )
+            for movie in input_data.movies
+        )
+        saved_movies = await self._save_all(self._pick_one_per_key(keyed_movies))
+        logger.info("Created or reused %d movies", len(saved_movies))
         return self.OutputData(
-            movie_ids=tuple(movie.id.value for movie in saved_movies.values())
+            movie_ids=tuple(movie.id.value for movie in saved_movies)
         )
 
     @staticmethod
-    def _pick_one_per_key(movies: tuple[MovieInput, ...]) -> dict[str, MovieInput]:
+    def _pick_one_per_key(keyed_movies: tuple[KeyedMovie, ...]) -> tuple[Movie, ...]:
         """Pick one movie to create per key.
 
         A movie with a TMDB identity replaces one without, because it carries
         the identity. Among movies without one, the first one wins.
         """
         unmatched = {
-            movie.key: movie for movie in reversed(movies) if movie.tmdb_id is None
+            keyed.key: keyed.movie
+            for keyed in reversed(keyed_movies)
+            if keyed.movie.tmdb_id is None
         }
-        matched = {movie.key: movie for movie in movies if movie.tmdb_id is not None}
-        return unmatched | matched
+        matched = {
+            keyed.key: keyed.movie
+            for keyed in keyed_movies
+            if keyed.movie.tmdb_id is not None
+        }
+        return tuple((unmatched | matched).values())
 
-    async def _save_all(self, movies: dict[str, MovieInput]) -> dict[str, Movie]:
+    async def _save_all(self, movies: tuple[Movie, ...]) -> tuple[Movie, ...]:
         """Create or reuse each distinct film without updating existing details."""
         saved_movies = await asyncio.gather(
-            *(
-                self._movie_repository.create_or_reuse(self._build_movie(movie))
-                for movie in movies.values()
-            )
+            *(self._movie_repository.create_or_reuse(movie) for movie in movies)
         )
-        return dict(zip(movies, saved_movies, strict=True))
-
-    @staticmethod
-    def _build_movie(movie: MovieInput) -> Movie:
-        """Build a new movie entity from one missing source movie."""
-        return Movie(
-            id=MovieId(value=uuid4().hex),
-            title=movie.saved_title,
-            description=movie.description,
-            directors=movie.directors,
-            cast=movie.cast,
-            duration_minutes=movie.duration_minutes,
-            release_year=movie.release_year,
-            poster_url=movie.poster_url,
-            trailer_url=movie.trailer_url,
-            genres=movie.genres,
-            original_title=movie.original_title,
-            rating=movie.rating,
-            origin_countries=movie.origin_countries,
-            tmdb_id=movie.tmdb_id,
-        )
+        return tuple(saved_movies)
