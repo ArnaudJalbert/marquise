@@ -15,7 +15,7 @@ from marquise.application.use_cases.create_movies import CreateMoviesCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
 from marquise.infrastructure.di.import_use_cases import (
     build_create_movies_use_case,
-    build_create_screenings_use_case,
+    build_create_screenings_command,
     build_fetch_screenings_use_case,
     build_find_stored_movies_query,
     build_import_screenings_use_case,
@@ -67,9 +67,9 @@ def test_screening_builder_wires_supplied_pool_and_schema() -> None:
     """Screening command receives repository built from explicit collaborators."""
     pool = MagicMock()
 
-    command = build_create_screenings_use_case(pool, "test_schema")
+    command = build_create_screenings_command(pool, "test_schema")
 
     assert isinstance(command, CreateScreeningsCommand)
-    assert command.screening_repository._gateway._pool is pool
-    assert command.screening_repository._gateway._schema == "test_schema"
+    assert command._screening_repository._gateway._pool is pool
+    assert command._screening_repository._gateway._schema == "test_schema"
     pool.acquire.assert_not_called()
