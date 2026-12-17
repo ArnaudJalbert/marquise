@@ -6,11 +6,11 @@ from unittest.mock import create_autospec
 import pytest
 
 from marquise.application.exceptions.movie import MovieMetadataUnavailableError
+from marquise.application.queries.match_movies import MatchMoviesQuery
 from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.application.repositories.movie_metadata_repository import (
     MovieMetadataRepository,
 )
-from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 from marquise.application.use_cases.merge_movies import MergeMoviesUseCase
 from support.movie_import import autospec_use_case
 
@@ -36,18 +36,18 @@ def snapshots() -> tuple[MovieMetadataRepository.Snapshot, ...]:
 
 def match_output(
     status: str, identity: MetadataRepository.ProviderIdentity | None = None
-) -> MatchMoviesUseCase.OutputData:
+) -> MatchMoviesQuery.OutputData:
     """Answer a one-movie match request."""
-    source = MatchMoviesUseCase.MovieInput("Fjord")
-    return MatchMoviesUseCase.OutputData(
-        (MatchMoviesUseCase.MovieMatch(source, status, identity),)
+    source = MatchMoviesQuery.MovieInput("Fjord")
+    return MatchMoviesQuery.OutputData(
+        (MatchMoviesQuery.MovieMatch(source, status, identity),)
     )
 
 
 def collaborators() -> tuple:
     """Provide signature-checked collaborators with no concrete implementations."""
     repository = create_autospec(MovieMetadataRepository, instance=True)
-    matcher = autospec_use_case(MatchMoviesUseCase)
+    matcher = autospec_use_case(MatchMoviesQuery)
     repository.merge.return_value = MovieMetadataRepository.MergeResult(
         "preview", snapshots()
     )

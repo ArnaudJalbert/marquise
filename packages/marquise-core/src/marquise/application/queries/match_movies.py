@@ -40,7 +40,7 @@ def _normalize(value: str) -> str:
     )
 
 
-class MatchMoviesUseCase:
+class MatchMoviesQuery:
     """Select only eligible identities, retaining provider order for true ties."""
 
     @dataclass(frozen=True, slots=True)
@@ -72,20 +72,20 @@ class MatchMoviesUseCase:
 
     @dataclass(frozen=True, slots=True)
     class InputData:
-        movies: tuple[MatchMoviesUseCase.MovieInput, ...]
+        movies: tuple[MatchMoviesQuery.MovieInput, ...]
 
         def __post_init__(self) -> None:
             if not isinstance(self.movies, tuple):
                 raise TypeError("movies must be a tuple")
             for movie in self.movies:
-                if not isinstance(movie, MatchMoviesUseCase.MovieInput):
+                if not isinstance(movie, MatchMoviesQuery.MovieInput):
                     raise TypeError("movies must only contain MovieInput")
 
     @dataclass(frozen=True, slots=True)
     class MovieMatch:
         """One movie's outcome. A movie with no safe match has no identity."""
 
-        source: MatchMoviesUseCase.MovieInput
+        source: MatchMoviesQuery.MovieInput
         status: Literal["matched", "unmatched", "incomplete"]
         identity: MetadataRepository.ProviderIdentity | None = None
         titles: tuple[str, ...] = ()
@@ -105,7 +105,7 @@ class MatchMoviesUseCase:
 
     @dataclass(frozen=True, slots=True)
     class OutputData:
-        matches: tuple[MatchMoviesUseCase.MovieMatch, ...]
+        matches: tuple[MatchMoviesQuery.MovieMatch, ...]
 
     def __init__(self, metadata: MetadataRepository) -> None:
         """Inject discovery without binding policy to a provider."""
@@ -335,7 +335,7 @@ class MatchMoviesUseCase:
                 if director:
                     director_candidates.add(item.identity)
 
-        def decide() -> MatchMoviesUseCase.MovieMatch:
+        def decide() -> MatchMoviesQuery.MovieMatch:
             ranked = [
                 (rank, identity)
                 for identity, movie in candidates.items()

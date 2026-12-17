@@ -14,13 +14,13 @@ from marquise.application.exceptions import (
     MetadataUnavailableError,
     MovieMetadataUnavailableError,
 )
+from marquise.application.queries.match_movies import MatchMoviesQuery
 from marquise.application.repositories import MovieRepository
 from marquise.application.repositories.metadata_repository import MetadataRepository
 from marquise.application.repositories.movie_metadata_repository import (
     MovieMetadataRepository,
 )
 from marquise.application.use_cases.import_screenings import ImportScreeningsCommand
-from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 from marquise.domain.entities import Movie
 from marquise.domain.value_objects import MovieId
 from support.movie_import import (
@@ -113,9 +113,9 @@ async def test_real_matcher_and_enricher_capture_selected_source_movie() -> None
     """Real matching and enrichment cooperate through injected repositories."""
     from datetime import UTC, datetime
 
+    from marquise.application.queries.match_movies import MatchMoviesQuery
     from marquise.application.repositories.metadata_repository import MetadataRepository
     from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
-    from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 
     identity = MetadataRepository.ProviderIdentity("tmdb", "123")
     candidate = MetadataRepository.MetadataMovie(
@@ -136,7 +136,7 @@ async def test_real_matcher_and_enricher_capture_selected_source_movie() -> None
         MovieMetadataRepository.Values(title="CINEMANIA: Julián"),
         tmdb_id="123",
     )
-    matcher = MatchMoviesUseCase(provider)
+    matcher = MatchMoviesQuery(provider)
     enricher = EnrichMoviesUseCase(
         metadata_movies, provider, lambda: datetime(2026, 10, 31, tzinfo=UTC)
     )
@@ -198,7 +198,7 @@ async def _import_with_tmdb(
     movies: MovieRepository, provider: MetadataRepository, *titles: str
 ) -> MovieImport.OutputData:
     """Import the titles through the real matcher and the given TMDB source."""
-    matcher = MatchMoviesUseCase(provider)
+    matcher = MatchMoviesQuery(provider)
     command = build_movie_import(movies, matcher)
     return await command.execute(
         command.InputData(

@@ -12,14 +12,14 @@ from marquise.application.repositories.movie_metadata_repository import (
 )
 
 if TYPE_CHECKING:
-    from marquise.application.use_cases.match_movies import MatchMoviesUseCase
+    from marquise.application.queries.match_movies import MatchMoviesQuery
 
 
 class MergeMoviesUseCase:
     """Keep eligibility in application and atomic state checks in persistence."""
 
     def __init__(
-        self, repository: MovieMetadataRepository, matcher: MatchMoviesUseCase
+        self, repository: MovieMetadataRepository, matcher: MatchMoviesQuery
     ) -> None:
         self._repository = repository
         self._matcher = matcher

@@ -14,24 +14,24 @@ from marquise.application.exceptions import (
     MetadataUnavailableError,
     MovieMetadataUnavailableError,
 )
+from marquise.application.queries.match_movies import MatchMoviesQuery
 from marquise.application.repositories.metadata_repository import MetadataRepository
-from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 
 MetadataBatch = MetadataRepository.MetadataBatch
 MetadataMovie = MetadataRepository.MetadataMovie
 PersonFact = MetadataRepository.PersonFact
 ProviderIdentity = MetadataRepository.ProviderIdentity
 TitleFact = MetadataRepository.TitleFact
-MovieInput = MatchMoviesUseCase.MovieInput
+MovieInput = MatchMoviesQuery.MovieInput
 
 
 class MatchOneMovie:
     """Run the batch use case for the single movie each scenario describes."""
 
     def __init__(self, *dependencies: object) -> None:
-        self._use_case = MatchMoviesUseCase(*dependencies)
+        self._use_case = MatchMoviesQuery(*dependencies)
 
-    async def execute(self, movie: MovieInput) -> MatchMoviesUseCase.MovieMatch:
+    async def execute(self, movie: MovieInput) -> MatchMoviesQuery.MovieMatch:
         """Return the only match."""
         output = await self._use_case.execute(self._use_case.InputData((movie,)))
         return output.matches[0]
@@ -529,14 +529,14 @@ async def test_confirmed_match_waits_for_earlier_provider_candidates() -> None:
 
 
 @pytest.fixture
-def batch_use_case() -> MatchMoviesUseCase:
+def batch_use_case() -> MatchMoviesQuery:
     """A matcher that knows one film."""
-    return MatchMoviesUseCase(repository((movie("Film", 2026, 100),)))
+    return MatchMoviesQuery(repository((movie("Film", 2026, 100),)))
 
 
 @pytest.mark.asyncio
 async def test_batch_matches_every_movie_and_names_its_source(
-    batch_use_case: MatchMoviesUseCase,
+    batch_use_case: MatchMoviesQuery,
 ) -> None:
     """Each result says which movie it belongs to."""
     films = (
@@ -555,7 +555,7 @@ async def test_batch_matches_every_movie_and_names_its_source(
 def test_input_rejects_wrong_types(movies: object) -> None:
     """The batch must be a tuple of movie inputs."""
     with pytest.raises(TypeError):
-        MatchMoviesUseCase.InputData(movies=movies)
+        MatchMoviesQuery.InputData(movies=movies)
 
 
 @pytest.mark.parametrize(

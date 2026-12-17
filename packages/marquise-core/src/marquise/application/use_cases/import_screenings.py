@@ -13,13 +13,13 @@ if TYPE_CHECKING:
     )
     from marquise.application.queries.find_stored_movies import FindStoredMoviesQuery
     from marquise.application.queries.link_screenings import LinkScreeningsQuery
+    from marquise.application.queries.match_movies import MatchMoviesQuery
     from marquise.application.repositories.metadata_repository import MetadataRepository
     from marquise.application.use_cases.create_movies import CreateMoviesCommand
     from marquise.application.use_cases.create_screenings import (
         CreateScreeningsCommand,
     )
     from marquise.application.use_cases.enrich_movies import EnrichMoviesUseCase
-    from marquise.application.use_cases.match_movies import MatchMoviesUseCase
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +101,7 @@ class ImportScreeningsCommand:
     def __init__(
         self,
         fetch_screenings: FetchScreeningsFromSourceQuery,
-        match_movies: MatchMoviesUseCase,
+        match_movies: MatchMoviesQuery,
         find_stored_movies: FindStoredMoviesQuery,
         create_movies: CreateMoviesCommand,
         link_screenings: LinkScreeningsQuery,
@@ -165,14 +165,14 @@ class ImportScreeningsCommand:
 
     async def _match_source_movies(
         self, source_data: FetchScreeningsFromSourceQuery.OutputData
-    ) -> MatchMoviesUseCase.OutputData:
+    ) -> MatchMoviesQuery.OutputData:
         """Find each fetched movie's identity."""
         request = self._build_match_request(source_data)
         return await self._match_movies.execute(request)
 
     def _build_match_request(
         self, source_data: FetchScreeningsFromSourceQuery.OutputData
-    ) -> MatchMoviesUseCase.InputData:
+    ) -> MatchMoviesQuery.InputData:
         """Reformat fetched movies for matching."""
         return self._match_movies.InputData(
             movies=tuple(
@@ -189,14 +189,14 @@ class ImportScreeningsCommand:
         )
 
     async def _look_up_stored_movies(
-        self, matches: MatchMoviesUseCase.OutputData
+        self, matches: MatchMoviesQuery.OutputData
     ) -> FindStoredMoviesQuery.OutputData:
         """Sort matched movies into stored and missing."""
         request = self._build_find_request(matches)
         return await self._find_stored_movies.execute(request)
 
     def _build_find_request(
-        self, matches: MatchMoviesUseCase.OutputData
+        self, matches: MatchMoviesQuery.OutputData
     ) -> FindStoredMoviesQuery.InputData:
         """Reformat matches for the stored movie lookup."""
         return self._find_stored_movies.InputData(
@@ -353,7 +353,7 @@ class ImportScreeningsCommand:
         self,
         source_data: FetchScreeningsFromSourceQuery.OutputData,
         saved: CreateScreeningsCommand.OutputData,
-        matches: MatchMoviesUseCase.OutputData,
+        matches: MatchMoviesQuery.OutputData,
     ) -> OutputData:
         """Reformat the saved screenings and unresolved movies as output."""
         return self.OutputData(
@@ -380,7 +380,7 @@ class ImportScreeningsCommand:
 
     def _unresolved(
         self,
-        matches: MatchMoviesUseCase.OutputData,
+        matches: MatchMoviesQuery.OutputData,
         status: Literal["incomplete", "unmatched"],
     ) -> tuple[UnresolvedMovieData, ...]:
         """Reformat the matches with the given status for the report."""
