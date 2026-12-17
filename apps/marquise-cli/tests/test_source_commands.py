@@ -20,7 +20,7 @@ from marquise import (
     ListRegistrySourcesQuery,
     ListSourcesQuery,
     SourceNotFoundError,
-    UnassignSourceUseCase,
+    UnassignSourceCommand,
 )
 from marquise_cli.app import main
 from marquise_cli.helpers import select_cinema, select_source
@@ -148,16 +148,16 @@ async def test_source_assign_executes_assign_command(
 
 
 @pytest.mark.asyncio
-async def test_source_unassign_executes_unassign_use_case(
+async def test_source_unassign_executes_unassign_command(
     mock_factory: MagicMock,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Verify source unassignment sends cinema ID and cleans up factory."""
-    unassign_source_use_case = create_autospec(UnassignSourceUseCase, instance=True)
-    unassign_source_use_case.execute = AsyncMock(
-        return_value=UnassignSourceUseCase.OutputData(cinema_id="cin-001")
+    unassign_source_command = create_autospec(UnassignSourceCommand, instance=True)
+    unassign_source_command.execute = AsyncMock(
+        return_value=UnassignSourceCommand.OutputData(cinema_id="cin-001")
     )
-    mock_factory.sources.unassign_source_use_case = unassign_source_use_case
+    mock_factory.sources.unassign_source_command = unassign_source_command
 
     with patch(
         "marquise_cli.source_commands.unassign_command.select_cinema",
@@ -166,8 +166,8 @@ async def test_source_unassign_executes_unassign_use_case(
         await run_unassign(mock_factory)
 
     assert "Source unassigned from cinema cin-001." in capsys.readouterr().out
-    unassign_source_use_case.InputData.assert_called_once_with(cinema_id="cin-001")
-    unassign_source_use_case.execute.assert_awaited_once()
+    unassign_source_command.InputData.assert_called_once_with(cinema_id="cin-001")
+    unassign_source_command.execute.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -344,8 +344,8 @@ ASSIGN = (
 UNASSIGN = (
     ("source", "unassign"),
     unassign_command,
-    "sources.unassign_source_use_case",
-    UnassignSourceUseCase,
+    "sources.unassign_source_command",
+    UnassignSourceCommand,
     {"select_cinema": make_cinema_data()},
 )
 

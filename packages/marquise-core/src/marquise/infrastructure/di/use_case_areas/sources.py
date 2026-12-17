@@ -17,7 +17,7 @@ from marquise.application.queries.list_sources import ListSourcesQuery
 from marquise.application.use_cases.assign_source import AssignSourceCommand
 from marquise.application.use_cases.create_source import CreateSourceCommand
 from marquise.application.use_cases.delete_source import DeleteSourceCommand
-from marquise.application.use_cases.unassign_source import UnassignSourceUseCase
+from marquise.application.use_cases.unassign_source import UnassignSourceCommand
 from marquise.infrastructure.di.queries import (
     build_get_cinema_source_query,
     build_list_cinema_source_assignments_query,
@@ -27,7 +27,7 @@ from marquise.infrastructure.di.source_management import (
     build_assign_source_command,
     build_create_source_command,
     build_delete_source_command,
-    build_unassign_source_use_case,
+    build_unassign_source_command,
 )
 from marquise.infrastructure.di.use_case_areas.cinemas import build_cinema_repository
 from marquise.infrastructure.postgres.config.settings import Settings
@@ -45,7 +45,7 @@ class SourceUseCases:
     list_sources_query: ListSourcesQuery
     delete_source_command: DeleteSourceCommand
     assign_source_command: AssignSourceCommand
-    unassign_source_use_case: UnassignSourceUseCase
+    unassign_source_command: UnassignSourceCommand
     get_cinema_source_query: GetCinemaSourceQuery
     list_cinema_source_assignments_query: ListCinemaSourceAssignmentsQuery
 
@@ -72,7 +72,7 @@ def build_source_use_cases(
         assign_source_command=build_assign_source_command(
             pool, schema, build_cinema_repository(pool, schema)
         ),
-        unassign_source_use_case=build_unassign_source_use_case(pool, schema),
+        unassign_source_command=build_unassign_source_command(pool, schema),
         get_cinema_source_query=build_get_cinema_source_query(pool, schema),
         list_cinema_source_assignments_query=(
             build_list_cinema_source_assignments_query(pool, schema)

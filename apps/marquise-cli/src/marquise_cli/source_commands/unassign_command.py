@@ -20,10 +20,10 @@ async def run_unassign(factory: MarquiseFactory) -> None:
     if selected is None:
         return
 
-    unassign_source_use_case = factory.sources.unassign_source_use_case
+    unassign_source_command = factory.sources.unassign_source_command
     response = await run_spinner(
-        unassign_source_use_case.execute(
-            unassign_source_use_case.InputData(cinema_id=selected.id)
+        unassign_source_command.execute(
+            unassign_source_command.InputData(cinema_id=selected.id)
         ),
         description="Removing source assignment...",
     )
