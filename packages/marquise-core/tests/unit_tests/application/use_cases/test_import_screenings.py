@@ -22,6 +22,7 @@ from marquise.domain.entities import Movie
 from marquise.domain.value_objects import MovieId
 from support.movie_import import (
     autospec_use_case,
+    build_creating_screenings,
     build_match,
     build_matcher,
     build_unchanged_enricher,
@@ -31,6 +32,7 @@ from support.movie_import import (
 DAY = datetime(2026, 10, 31, tzinfo=UTC)
 FetchedMovie = FetchScreeningsFromSourceQuery.FetchedMovieData
 FetchedScreening = FetchScreeningsFromSourceQuery.FetchedScreeningData
+ScreeningOutcome = CreateScreeningsCommand.ScreeningOutcome
 
 
 def _fetched(
@@ -68,12 +70,8 @@ def movie_repository() -> Mock:
 
 @pytest.fixture
 def create_screenings() -> Mock:
-    """A screenings command reporting one import."""
-    create_screenings = autospec_use_case(CreateScreeningsCommand)
-    create_screenings.execute.return_value = CreateScreeningsCommand.OutputData(
-        (), 1, 1, 0, 0
-    )
-    return create_screenings
+    """A screenings command that creates every screening it is given."""
+    return build_creating_screenings()
 
 
 @pytest.fixture
@@ -178,30 +176,39 @@ async def test_source_identifiers_keep_same_title_screenings_distinct(
 
 
 @pytest.mark.asyncio
-async def test_import_maps_create_results_into_its_own_screening_data(
+async def test_import_reports_each_saved_screening_with_its_fetched_details(
     fetch_screenings: Mock, command: ImportScreeningsCommand, create_screenings: Mock
 ) -> None:
-    """Import returns its own per-screening type with the same values and counts."""
-    fetch_screenings.execute.return_value = _fetched((), ())
-    create_screenings.execute.return_value = CreateScreeningsCommand.OutputData(
-        screenings=(
-            CreateScreeningsCommand.ScreeningData("Dune", "2026-08-25T19:00", True),
-            CreateScreeningsCommand.ScreeningData(
-                "Alien", "2026-08-26T19:00", False, rescheduled=True
-            ),
+    """Each saved outcome is reported with its fetched title and showtime.
+
+    Skipped screenings are counted but not listed.
+    """
+    later = datetime(2026, 11, 1, 19, tzinfo=UTC)
+    fetch_screenings.execute.return_value = _fetched(
+        (FetchedMovie(title="Dune"), FetchedMovie(title="Alien")),
+        (
+            FetchedScreening(movie_title="Dune", showtime=DAY),
+            FetchedScreening(movie_title="Alien", showtime=later),
+            FetchedScreening(movie_title="Dune", showtime=later),
+            FetchedScreening(movie_title="Alien", showtime=DAY),
         ),
-        total_count=2,
-        imported_count=1,
-        updated_count=0,
-        skipped_count=3,
-        rescheduled_count=1,
+    )
+    create_screenings.execute.side_effect = None
+    create_screenings.execute.return_value = CreateScreeningsCommand.OutputData(
+        (
+            ScreeningOutcome("created", "s-1"),
+            ScreeningOutcome("rescheduled", "s-2"),
+            ScreeningOutcome("skipped", None),
+            ScreeningOutcome("updated", "s-4"),
+        )
     )
 
     result = await command.execute(_input())
 
     assert result.screenings == (
-        command.ScreeningData("Dune", "2026-08-25T19:00", True),
-        command.ScreeningData("Alien", "2026-08-26T19:00", False, rescheduled=True),
+        command.ScreeningData("Dune", DAY.isoformat(), True),
+        command.ScreeningData("Alien", later.isoformat(), False, rescheduled=True),
+        command.ScreeningData("Alien", DAY.isoformat(), False),
     )
     assert (
         result.total_count,
@@ -209,7 +216,7 @@ async def test_import_maps_create_results_into_its_own_screening_data(
         result.updated_count,
         result.skipped_count,
         result.rescheduled_count,
-    ) == (2, 1, 0, 3, 1)
+    ) == (3, 1, 1, 1, 1)
 
 
 @pytest.mark.asyncio
@@ -300,10 +307,7 @@ async def test_enrichment_outage_propagates_after_screenings_are_saved() -> None
     movies.find_by_tmdb_id.return_value = None
     movies.find_by_titles.return_value = []
     movies.create_or_reuse.side_effect = lambda movie: movie
-    create_screenings = autospec_use_case(CreateScreeningsCommand)
-    create_screenings.execute.return_value = CreateScreeningsCommand.OutputData(
-        (), 1, 0, 0, 0
-    )
+    create_screenings = build_creating_screenings()
     provider = create_autospec(MetadataRepository, instance=True)
     provider.movie_details.return_value = MetadataRepository.MetadataBatch(
         (), complete=False, failure=MetadataUnavailableError("provider down")

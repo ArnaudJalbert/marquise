@@ -136,7 +136,7 @@ def build_merge_movies_use_case(
     )
 
 
-def build_create_screenings_use_case(
+def build_create_screenings_command(
     pool: asyncpg.Pool, schema: str
 ) -> CreateScreeningsCommand:
     """Build screening creation command."""
@@ -161,7 +161,7 @@ def build_import_screenings_use_case(
         find_stored_movies=build_find_stored_movies_query(pool, schema),
         create_movies=build_create_movies_use_case(pool, schema),
         link_screenings=LinkScreeningsQuery(),
-        create_screenings=build_create_screenings_use_case(pool, schema),
+        create_screenings=build_create_screenings_command(pool, schema),
         enrich_movies=EnrichMoviesUseCase(
             _build_movie_metadata_repository(pool, schema),
             metadata,

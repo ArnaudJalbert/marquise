@@ -151,7 +151,7 @@ class ImportScreeningsCommand:
         links = await self._link_source_screenings(source_data, stored_movies)
         saved = await self._save_screenings(source_data, links)
         await self._enrich_stored_movies(stored_movies)
-        logger.info("Imported %d screenings", saved.imported_count)
+        logger.info("Imported %d screenings", self._count(saved, "created"))
         return self._build_output(source_data, saved, matches)
 
     async def _fetch(
@@ -360,23 +360,42 @@ class ImportScreeningsCommand:
             cinema_id=source_data.cinema_id,
             cinema_name=source_data.cinema_name,
             source_name=source_data.source_name,
-            screenings=tuple(
-                self.ScreeningData(
-                    movie_title=item.movie_title,
-                    showtime=item.showtime,
-                    imported=item.imported,
-                    rescheduled=item.rescheduled,
-                )
-                for item in saved.screenings
-            ),
-            total_count=saved.total_count,
-            imported_count=saved.imported_count,
-            updated_count=saved.updated_count,
-            rescheduled_count=saved.rescheduled_count,
-            skipped_count=saved.skipped_count,
+            screenings=self._saved_screenings(source_data, saved),
+            total_count=len(saved.screenings) - self._count(saved, "skipped"),
+            imported_count=self._count(saved, "created"),
+            updated_count=self._count(saved, "updated"),
+            rescheduled_count=self._count(saved, "rescheduled"),
+            skipped_count=self._count(saved, "skipped"),
             skipped_movies=self._unresolved(matches, "incomplete"),
             unmatched_movies=self._unresolved(matches, "unmatched"),
         )
+
+    def _saved_screenings(
+        self,
+        source_data: FetchScreeningsFromSourceQuery.OutputData,
+        saved: CreateScreeningsCommand.OutputData,
+    ) -> tuple[ScreeningData, ...]:
+        """Reformat each saved screening with the fetched details it came from."""
+        return tuple(
+            self.ScreeningData(
+                movie_title=fetched.movie_title,
+                showtime=fetched.showtime.isoformat(),
+                imported=outcome.status == "created",
+                rescheduled=outcome.status == "rescheduled",
+            )
+            for fetched, outcome in zip(
+                source_data.screenings, saved.screenings, strict=True
+            )
+            if outcome.status != "skipped"
+        )
+
+    @staticmethod
+    def _count(
+        saved: CreateScreeningsCommand.OutputData,
+        status: Literal["created", "updated", "rescheduled", "skipped"],
+    ) -> int:
+        """Count the saved screenings with the given status for the report."""
+        return [outcome.status for outcome in saved.screenings].count(status)
 
     def _unresolved(
         self,

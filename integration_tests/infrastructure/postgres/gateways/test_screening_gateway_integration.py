@@ -157,10 +157,12 @@ async def test_import_reschedules_idempotently_and_preserves_conflicts(
         )
     )
 
-    assert first.imported_count == 1
-    assert moved.rescheduled_count == 1
-    assert repeated.updated_count == 1
-    assert refused.skipped_count == 1
+    assert first.screenings[0].status == "created"
+    assert moved.screenings == (
+        command.ScreeningOutcome("rescheduled", first.screenings[0].screening_id),
+    )
+    assert repeated.screenings[0].status == "updated"
+    assert refused.screenings == (command.ScreeningOutcome("skipped", None),)
     rows = await reader.search(cinema_id="cin-001")
     assert [(r["id"], r["showtime"]) for r in rows.rows] == [
         (initial_id, datetime(2026, 6, 7, 17, 15))
@@ -284,10 +286,7 @@ async def test_import_skips_external_id_conflict_and_preserves_existing_data(
         )
     )
 
-    assert result.skipped_count == 1
-    assert result.total_count == result.imported_count == 1
-    assert result.updated_count == 0
-    assert result.screenings[0].movie_title == "Movie C"
+    assert [outcome.status for outcome in result.screenings] == ["skipped", "created"]
     assert await screening_gateway.find_by_id("owner") == owner_before
     assert await screening_gateway.find_by_id("target") == target_before
     stored_mov_002 = await PostgresScreeningReadGateway(
@@ -343,8 +342,7 @@ async def test_import_accepts_shared_external_id_across_cinemas(
     )
 
     result = await command.execute(request)
-    assert result.total_count == result.imported_count == 2
-    assert result.updated_count == result.skipped_count == 0
+    assert [outcome.status for outcome in result.screenings] == ["created", "created"]
     before = await reader.search()
 
     request = replace(
@@ -355,8 +353,7 @@ async def test_import_accepts_shared_external_id_across_cinemas(
         ),
     )
     result = await command.execute(request)
-    assert result.total_count == result.updated_count == 2
-    assert result.imported_count == result.skipped_count == 0
+    assert [outcome.status for outcome in result.screenings] == ["updated", "updated"]
     after = await reader.search()
     assert after.total == 2
     assert [row["id"] for row in after.rows] == [row["id"] for row in before.rows]

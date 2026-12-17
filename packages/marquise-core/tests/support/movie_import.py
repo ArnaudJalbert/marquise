@@ -79,6 +79,22 @@ def build_unchanged_enricher() -> AsyncMock:
     return enricher
 
 
+def build_creating_screenings() -> AsyncMock:
+    """Return a screenings command that creates every screening it is given."""
+    create_screenings = autospec_use_case(CreateScreeningsCommand)
+    create_screenings.execute.side_effect = lambda request: (
+        CreateScreeningsCommand.OutputData(
+            tuple(
+                CreateScreeningsCommand.ScreeningOutcome(
+                    "created", f"screening-{index}"
+                )
+                for index, _ in enumerate(request.screenings)
+            )
+        )
+    )
+    return create_screenings
+
+
 def import_command(
     fetch_screenings: FetchScreeningsFromSourceQuery,
     movies: MovieRepository,
@@ -190,10 +206,7 @@ class MovieImport:
 
     async def execute(self, input_data: InputData) -> OutputData:
         """Run the import with one screening per movie."""
-        create_screenings = autospec_use_case(CreateScreeningsCommand)
-        create_screenings.execute.return_value = CreateScreeningsCommand.OutputData(
-            (), 0, 0, 0, 0
-        )
+        create_screenings = build_creating_screenings()
         command = import_command(
             self._fetch(input_data.movies),
             self._movies,
