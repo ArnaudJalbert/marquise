@@ -14,7 +14,7 @@ from marquise.application.sources import (
 from marquise.application.use_cases.create_movies import CreateMoviesCommand
 from marquise.application.use_cases.create_screenings import CreateScreeningsCommand
 from marquise.infrastructure.di.import_use_cases import (
-    build_create_movies_use_case,
+    build_create_movies_command,
     build_create_screenings_use_case,
     build_fetch_screenings_use_case,
     build_find_stored_movies_query,
@@ -42,7 +42,7 @@ def test_movie_builders_wire_supplied_pool_and_schema() -> None:
     """Movie use cases receive repositories built from explicit collaborators."""
     pool = MagicMock()
 
-    command = build_create_movies_use_case(pool, "test_schema")
+    command = build_create_movies_command(pool, "test_schema")
     query = build_find_stored_movies_query(pool, "test_schema")
 
     assert isinstance(command, CreateMoviesCommand)
